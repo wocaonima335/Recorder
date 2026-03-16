@@ -17,6 +17,8 @@ public:
     virtual ~FFVDecoderThread() override;
 
     void init(FFVDecoder *vDecoder_, FFVPacketQueue *vPktQueue_);
+    void requestDrainStop();
+    void requestAbort();
     void wakeAllThread();
     void close();
 

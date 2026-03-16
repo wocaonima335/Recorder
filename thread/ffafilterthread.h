@@ -8,6 +8,7 @@ extern "C" {
 }
 
 #include <condition_variable>
+#include <cstdint>
 #include <mutex>
 
 class FFAFrameQueue;
@@ -27,6 +28,7 @@ public:
     void startEncoder();
     void stopEncoder();
     void pauseEncoder();
+    void onPauseChanged(bool pausedFlag, int64_t ts_us);
 
     void setAudioVolume(double value);
     void setMicrophoneVolume(double value);
@@ -57,6 +59,9 @@ private:
     std::condition_variable cond;
     std::atomic<int64_t> pauseTime;
     std::atomic<int64_t> lastPauseTime;
+    std::atomic<uint64_t> forwardedFrameCount{0};
+    std::atomic<uint64_t> droppedFrameCount{0};
+    std::atomic<uint64_t> muteFrameCount{0};
 };
 
 #endif // FFAFILTERTHREAD_H

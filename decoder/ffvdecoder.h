@@ -39,6 +39,8 @@ public:
 
     void enqueueNull();
     void wakeAllThread();
+    void requestDrainStop();
+    void requestAbort();
     void stop();
     void flushQueue();
     void close();

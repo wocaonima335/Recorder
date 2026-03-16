@@ -4,9 +4,70 @@
 #include "queue/ffvpacketqueue.h"
 #include "recorder/ffrecorder_p.h"
 
+#include <QCryptographicHash>
+#include <QGuiApplication>
+#include <QScreen>
+#include <QStringList>
+#include <QThread>
+#include <algorithm>
 #include <iostream>
 
 using namespace FFRecordContextType;
+
+namespace {
+std::atomic<int> g_videoPacketMd5LogCount{0};
+
+quint64 packetFingerprint(const AVPacket *packet, int maxSamples = 128)
+{
+    static constexpr quint64 kOffset = 1469598103934665603ull;
+    static constexpr quint64 kPrime = 1099511628211ull;
+
+    if (!packet || !packet->data || packet->size <= 0) {
+        return 0;
+    }
+
+    quint64 hash = kOffset;
+    const int step = std::max(1, packet->size / maxSamples);
+    int samples = 0;
+    for (int index = 0; index < packet->size && samples < maxSamples; index += step) {
+        hash ^= packet->data[index];
+        hash *= kPrime;
+        ++samples;
+    }
+
+    hash ^= packet->data[packet->size - 1];
+    hash *= kPrime;
+    return hash;
+}
+
+QByteArray packetMd5(const AVPacket *packet)
+{
+    if (!packet || !packet->data || packet->size <= 0) {
+        return {};
+    }
+
+    return QCryptographicHash::hash(
+               QByteArray(reinterpret_cast<const char *>(packet->data), packet->size),
+               QCryptographicHash::Md5)
+        .toHex();
+}
+
+QString dumpDictEntries(AVDictionary *dict)
+{
+    if (!dict) {
+        return QStringLiteral("<none>");
+    }
+
+    QStringList entries;
+    AVDictionaryEntry *entry = nullptr;
+    while ((entry = av_dict_get(dict, "", entry, AV_DICT_IGNORE_SUFFIX)) != nullptr) {
+        entries << QStringLiteral("%1=%2")
+                       .arg(QString::fromUtf8(entry->key), QString::fromUtf8(entry->value));
+    }
+
+    return entries.isEmpty() ? QStringLiteral("<consumed>") : entries.join(QStringLiteral(", "));
+}
+}
 
 Demuxer::Demuxer() {}
 
@@ -16,7 +77,8 @@ void Demuxer::init(const string &url_,
                    const string &format_,
                    FFAPacketQueue *aPktQueue_,
                    FFVPacketQueue *vPktQueue_,
-                   int type_)
+                   int type_,
+                   bool openNow)
 {
     std::lock_guard<std::mutex> lock(mutex);
     url = url_;
@@ -24,8 +86,22 @@ void Demuxer::init(const string &url_,
     aPktQueue = aPktQueue_;
     vPktQueue = vPktQueue_;
     type = type_;
-    stopFlag = false;
-    initDemuxer();
+    if (type_ == SCREEN || type_ == CAMERA || type_ == VIDEO) {
+        g_videoPacketMd5LogCount.store(0, std::memory_order_release);
+    }
+    stopFlag.store(false, std::memory_order_release);
+    drainRequested.store(false, std::memory_order_release);
+    if (fmtCtx) {
+        avformat_close_input(&fmtCtx);
+        fmtCtx = nullptr;
+    }
+    aStream = nullptr;
+    vStream = nullptr;
+    aTimeBase = AVRational{0, 1};
+    vTimeBase = AVRational{0, 1};
+    if (openNow) {
+        initDemuxer();
+    }
 }
 
 int Demuxer::demux()
@@ -34,6 +110,11 @@ int Demuxer::demux()
     AVPacket *packet = av_packet_alloc();
 
     if (fmtCtx == nullptr) {
+        if (drainRequested.load(std::memory_order_acquire)) {
+            qDebug() << "[Demux] drain requested with null fmtCtx, return EOF";
+            drainRequested.store(false, std::memory_order_release);
+            return 1;
+        }
         qDebug() << "[Demux] fmtCtx is null, return -1";
         return -1;
     }
@@ -43,34 +124,54 @@ int Demuxer::demux()
     if (ret < 0) {
         if (ret == AVERROR_EOF) {
             if (aPktQueue) {
-                aPktQueue->enqueueNull();
-                av_packet_unref(packet);
-                av_packet_free(&packet);
+                aPktQueue->sendFinish();
             }
 
             if (vPktQueue) {
-                vPktQueue->enqueueNull();
-                av_packet_unref(packet);
-                av_packet_free(&packet);
+                vPktQueue->sendFinish();
             }
+            av_packet_unref(packet);
+            av_packet_free(&packet);
             std::cout << "AVERROR_EOF" << endl;
-            qDebug() << "[Demux] EOF, enqueueNull A/V, return 1";
+            qDebug() << "[Demux] EOF, sendFinish A/V, return 1";
             return 1;
         } else if (ret == AVERROR(EAGAIN)) {
             av_packet_free(&packet);
             return 0;
         } else {
+            if (stopFlag.load(std::memory_order_acquire)
+                && drainRequested.load(std::memory_order_acquire)) {
+                if (aPktQueue) {
+                    aPktQueue->sendFinish();
+                }
+                if (vPktQueue) {
+                    vPktQueue->sendFinish();
+                }
+                av_packet_unref(packet);
+                av_packet_free(&packet);
+                qDebug() << "[Demux] drain stop after read error, return EOF";
+                drainRequested.store(false, std::memory_order_release);
+                return 1;
+            }
             char err[256] = {0};
             av_strerror(ret, err, sizeof(err));
             qDebug() << "[Demux][ERR] ret=" << ret << " msg=" << err << " -> close fmtCtx";
+            if (aPktQueue) {
+                aPktQueue->close(MediaQueueCloseReason::Error, ret);
+            }
+            if (vPktQueue) {
+                vPktQueue->close(MediaQueueCloseReason::Error, ret);
+            }
             avformat_close_input(&fmtCtx);
             av_packet_free(&packet);
             return -1;
         }
     }
 
-    if (stopFlag) {
+    if (stopFlag.load(std::memory_order_acquire)) {
         qDebug() << "[Demux] stopFlag set, return 0";
+        av_packet_unref(packet);
+        av_packet_free(&packet);
         return 0;
     }
 
@@ -83,6 +184,23 @@ int Demuxer::demux()
             av_packet_free(&packet);
         }
     } else if (vStream && packet->stream_index == vStream->index) {
+        qDebug() << "[DemuxHash] type=" << type
+                 << " stream=" << packet->stream_index
+                 << " pts=" << packet->pts
+                 << " dts=" << packet->dts
+                 << " size=" << packet->size
+                 << " flags=0x" << Qt::hex << packet->flags << Qt::dec
+                 << " hash=0x" << QString::number(packetFingerprint(packet), 16);
+        const int packetLogIndex =
+            g_videoPacketMd5LogCount.fetch_add(1, std::memory_order_relaxed) + 1;
+        if (packetLogIndex <= 60) {
+            qDebug().noquote()
+                << "[DemuxPacketMd5]"
+                << "index=" << packetLogIndex
+                << "pts=" << packet->pts
+                << "size=" << packet->size
+                << "md5=" << packetMd5(packet);
+        }
         if (vPktQueue) {
             vPktQueue->enqueue(packet);
             av_packet_free(&packet);
@@ -90,6 +208,9 @@ int Demuxer::demux()
             av_packet_unref(packet);
             av_packet_free(&packet);
         }
+    } else {
+        av_packet_unref(packet);
+        av_packet_free(&packet);
     }
     return 0;
 }
@@ -106,19 +227,75 @@ AVStream *Demuxer::getVStream()
     return vStream;
 }
 
+bool Demuxer::isOpen()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return fmtCtx != nullptr;
+}
+
+bool Demuxer::openOnCurrentThread()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    stopFlag.store(false, std::memory_order_release);
+    drainRequested.store(false, std::memory_order_release);
+    if (fmtCtx) {
+        return true;
+    }
+    initDemuxer();
+    return fmtCtx != nullptr;
+}
+
+bool Demuxer::reopenOnCurrentThread()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    stopFlag.store(false, std::memory_order_release);
+    drainRequested.store(false, std::memory_order_release);
+    if (fmtCtx) {
+        avformat_close_input(&fmtCtx);
+        fmtCtx = nullptr;
+    }
+    aStream = nullptr;
+    vStream = nullptr;
+    aTimeBase = AVRational{0, 1};
+    vTimeBase = AVRational{0, 1};
+    initDemuxer();
+    return fmtCtx != nullptr;
+}
+
+void Demuxer::requestDrainStop()
+{
+    stopFlag.store(true, std::memory_order_release);
+    drainRequested.store(true, std::memory_order_release);
+    if (aPktQueue) {
+        aPktQueue->sendFinish();
+    }
+    if (vPktQueue) {
+        vPktQueue->sendFinish();
+    }
+}
+
+void Demuxer::requestAbort()
+{
+    stopFlag.store(true, std::memory_order_release);
+    drainRequested.store(false, std::memory_order_release);
+    if (aPktQueue) {
+        aPktQueue->close(MediaQueueCloseReason::RequestedStop, 0);
+    }
+    if (vPktQueue) {
+        vPktQueue->close(MediaQueueCloseReason::RequestedStop, 0);
+    }
+}
+
 void Demuxer::wakeAllThread()
 {
-    if (vPktQueue) {
-        vPktQueue->wakeAllThread();
-    } else {
-        aPktQueue->wakeAllThread();
-    }
+    requestAbort();
 }
 
 void Demuxer::close()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    stopFlag = true;
+    stopFlag.store(true, std::memory_order_release);
+    drainRequested.store(false, std::memory_order_release);
     if (fmtCtx) {
         avformat_close_input(&fmtCtx);
         fmtCtx = nullptr;
@@ -131,7 +308,11 @@ void Demuxer::close()
 
 void Demuxer::initDemuxer()
 {
-    qDebug() << "url = " << url;
+    qDebug() << "[Demux] initDemuxer"
+             << "thread=" << QThread::currentThreadId()
+             << "type=" << type
+             << "url=" << QString::fromStdString(url)
+             << "format=" << QString::fromStdString(format);
     avformat_network_init();
     avdevice_register_all();
 
@@ -143,26 +324,43 @@ void Demuxer::initDemuxer()
         return;
     }
 
-    AVDictionary *opts = nullptr;
+    AVDictionary *localOpts = nullptr;
 
-    // 根据设备类型设置不同的选项
     if (type == AUDIO || type == MICROPHONE) {
-        // 音频设备：设置较小的缓冲区以减少延迟（50ms）
-        av_dict_set(&opts, "audio_buffer_size", "50", 0);
+        av_dict_set(&localOpts, "audio_buffer_size", "50", 0);
         qDebug() << "[Demux] Audio device, set audio_buffer_size=50ms";
+    } else if (type == SCREEN) {
+        av_dict_set(&localOpts, "framerate", "30", 0);
+        av_dict_set(&localOpts, "pixel_format", "bgr0", 0);
+        av_dict_set(&localOpts, "use_video_device_timestamps", "false", 0);
+        av_dict_set(&localOpts, "rtbufsize", "256M", 0);
+        if (QScreen *screen = QGuiApplication::primaryScreen()) {
+            const QSize size = screen->size();
+            if (size.width() > 0 && size.height() > 0) {
+                const QByteArray videoSize =
+                    QString("%1x%2").arg(size.width()).arg(size.height()).toLatin1();
+                av_dict_set(&localOpts, "video_size", videoSize.constData(), 0);
+                qDebug() << "[Demux] Screen device, set video_size=" << videoSize;
+            }
+        }
+        qDebug() << "[Demux] Screen device opts:"
+                 << "framerate=30 pixel_format=bgr0 use_video_device_timestamps=false rtbufsize=256M";
     } else {
-        // 视频设备：设置帧率
-        av_dict_set(&opts, "framerate", "30", 0);
+        av_dict_set(&localOpts, "framerate", "30", 0);
     }
 
-    int ret = avformat_open_input(&fmtCtx, url.c_str(), inputFmt, &opts);
-    av_dict_free(&opts);
+    int ret = avformat_open_input(&fmtCtx, url.c_str(), inputFmt, &localOpts);
 
     if (ret < 0) {
+        qDebug() << "[Demux] open_input failed, remaining opts:" << dumpDictEntries(localOpts);
+        av_dict_free(&localOpts);
         avformat_close_input(&fmtCtx);
         printError(ret);
         return;
     }
+
+    qDebug() << "[Demux] open_input success, remaining opts:" << dumpDictEntries(localOpts);
+    av_dict_free(&localOpts);
 
     ret = avformat_find_stream_info(fmtCtx, nullptr);
     if (ret < 0) {
@@ -181,9 +379,15 @@ void Demuxer::initDemuxer()
         } else if (codecPar->codec_type == AVMEDIA_TYPE_VIDEO) {
             vStream = stream;
             vTimeBase = stream->time_base;
+            qDebug() << "[Demux] Video stream info"
+                     << "codec=" << avcodec_get_name(codecPar->codec_id)
+                     << "size=" << codecPar->width << "x" << codecPar->height
+                     << "pixFmt=" << av_get_pix_fmt_name(static_cast<AVPixelFormat>(codecPar->format))
+                     << "tb=" << stream->time_base.num << "/" << stream->time_base.den
+                     << "avg=" << stream->avg_frame_rate.num << "/" << stream->avg_frame_rate.den
+                     << "r=" << stream->r_frame_rate.num << "/" << stream->r_frame_rate.den;
         }
     }
-    av_dict_free(&opts);
 }
 
 int Demuxer::getType()
@@ -193,14 +397,12 @@ int Demuxer::getType()
 
 void Demuxer::PrintDshowDevices()
 {
-    // 枚举 gdigrab 的“源”（gdigrab 一般不实现设备列表，下面加了回退方案）
     const AVInputFormat *fmt = av_find_input_format("gdigrab");
     if (!fmt) {
         qDebug() << "gdigrab input format not found, your FFmpeg may not include gdigrab.";
         return;
     }
 
-    // 1) 先尝试通过设备 API 列举（很多版本可能返回 0 或不支持）
     AVDeviceInfoList *list = nullptr;
     int count = avdevice_list_input_sources(const_cast<AVInputFormat *>(fmt),
                                             nullptr,
@@ -220,33 +422,29 @@ void Demuxer::PrintDshowDevices()
     }
     avdevice_free_list_devices(&list);
 
-    // 2) 回退方案：让 gdigrab 把可抓取窗口列表打印到日志（等价于 CLI: ffmpeg -f gdigrab -list_windows 1 -i desktop）
     AVFormatContext *tmpCtx = nullptr;
-    AVDictionary *opts = nullptr;
-    av_dict_set(&opts, "list_windows", "1", 0);
-    av_log_set_level(AV_LOG_INFO); // 确保能看到窗口列表输出
+    AVDictionary *listOpts = nullptr;
+    av_dict_set(&listOpts, "list_windows", "1", 0);
+    av_log_set_level(AV_LOG_INFO);
 
-    int ret = avformat_open_input(&tmpCtx, "desktop", fmt, &opts);
+    int ret = avformat_open_input(&tmpCtx, "desktop", fmt, &listOpts);
     if (ret < 0) {
         char err[256] = {0};
         av_strerror(ret, err, sizeof(err));
         qDebug() << "gdigrab list_windows failed: " << err;
     } else {
-        // gdigrab 已在日志中打印了窗口列表，这里立即关闭
         avformat_close_input(&tmpCtx);
     }
-    av_dict_free(&opts);
+    av_dict_free(&listOpts);
 }
 
 void Demuxer::printError(int ret)
 {
-    {
-        char errorBuffer[AV_ERROR_MAX_STRING_SIZE];
-        int res = av_strerror(ret, errorBuffer, sizeof errorBuffer);
-        if (res < 0) {
-            qDebug() << "Unknow Error!";
-        } else {
-            qDebug() << "Error:" << errorBuffer;
-        }
+    char errorBuffer[AV_ERROR_MAX_STRING_SIZE];
+    int res = av_strerror(ret, errorBuffer, sizeof errorBuffer);
+    if (res < 0) {
+        qDebug() << "Unknow Error!";
+    } else {
+        qDebug() << "Error:" << errorBuffer;
     }
 }

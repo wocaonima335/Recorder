@@ -17,6 +17,7 @@ class FFVFrameQueue;
 class FFMuxer;
 class FFVFilter;
 class FFGLItem;
+class RecorderSyncQueue;
 
 class FFVEncoderThread : public FFThread
 {
@@ -24,7 +25,13 @@ public:
     FFVEncoderThread();
     virtual ~FFVEncoderThread() override;
 
-    void init(FFVFilter *vFilter_, FFVEncoder *vEncoder_, FFMuxer *muxer_, FFVFrameQueue *frmQueue_);
+    void init(FFVFilter *vFilter_,
+              FFVEncoder *vEncoder_,
+              FFMuxer *muxer_,
+              FFVFrameQueue *frmQueue_,
+              RecorderSyncQueue *syncQueue_);
+    void requestDrainStop();
+    void requestAbort();
     void wakeAllThread();
     void close();
 
@@ -43,6 +50,7 @@ private:
     FFVFrameQueue *frmQueue = nullptr;
     FFMuxer *muxer = nullptr;
     FFVFilter *vFilter = nullptr;
+    RecorderSyncQueue *syncQueue = nullptr;
 
     int streamIndex = -1;
     AVRational timeBase{};

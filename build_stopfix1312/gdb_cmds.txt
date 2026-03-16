@@ -1,0 +1,5 @@
+set pagination off
+attach 8056
+thread apply all bt
+detach
+quit

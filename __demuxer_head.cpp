@@ -1,0 +1,252 @@
+#include "demuxer.h"
+
+#include "queue/ffapacketqueue.h"
+#include "queue/ffvpacketqueue.h"
+#include "recorder/ffrecorder_p.h"
+
+#include <iostream>
+
+using namespace FFRecordContextType;
+
+Demuxer::Demuxer() {}
+
+Demuxer::~Demuxer() {}
+
+void Demuxer::init(const string &url_,
+                   const string &format_,
+                   FFAPacketQueue *aPktQueue_,
+                   FFVPacketQueue *vPktQueue_,
+                   int type_)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    url = url_;
+    format = format_;
+    aPktQueue = aPktQueue_;
+    vPktQueue = vPktQueue_;
+    type = type_;
+    stopFlag = false;
+    initDemuxer();
+}
+
+int Demuxer::demux()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    AVPacket *packet = av_packet_alloc();
+
+    if (fmtCtx == nullptr) {
+        qDebug() << "[Demux] fmtCtx is null, return -1";
+        return -1;
+    }
+
+    int ret = av_read_frame(fmtCtx, packet);
+
+    if (ret < 0) {
+        if (ret == AVERROR_EOF) {
+            if (aPktQueue) {
+                aPktQueue->enqueueNull();
+                av_packet_unref(packet);
+                av_packet_free(&packet);
+            }
+
+            if (vPktQueue) {
+                vPktQueue->enqueueNull();
+                av_packet_unref(packet);
+                av_packet_free(&packet);
+            }
+            std::cout << "AVERROR_EOF" << endl;
+            qDebug() << "[Demux] EOF, enqueueNull A/V, return 1";
+            return 1;
+        } else if (ret == AVERROR(EAGAIN)) {
+            av_packet_free(&packet);
+            return 0;
+        } else {
+            char err[256] = {0};
+            av_strerror(ret, err, sizeof(err));
+            qDebug() << "[Demux][ERR] ret=" << ret << " msg=" << err << " -> close fmtCtx";
+            avformat_close_input(&fmtCtx);
+            av_packet_free(&packet);
+            return -1;
+        }
+    }
+
+    if (stopFlag) {
+        qDebug() << "[Demux] stopFlag set, return 0";
+        return 0;
+    }
+
+    if (aStream && packet->stream_index == aStream->index) {
+        if (aPktQueue) {
+            aPktQueue->enqueue(packet);
+            av_packet_free(&packet);
+        } else {
+            av_packet_unref(packet);
+            av_packet_free(&packet);
+        }
+    } else if (vStream && packet->stream_index == vStream->index) {
+        if (vPktQueue) {
+            vPktQueue->enqueue(packet);
+            av_packet_free(&packet);
+        } else {
+            av_packet_unref(packet);
+            av_packet_free(&packet);
+        }
+    }
+    return 0;
+}
+
+AVStream *Demuxer::getAStream()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return aStream;
+}
+
+AVStream *Demuxer::getVStream()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return vStream;
+}
+
+void Demuxer::wakeAllThread()
+{
+    if (vPktQueue) {
+        vPktQueue->wakeAllThread();
+    } else {
+        aPktQueue->wakeAllThread();
+    }
+}
+
+void Demuxer::close()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    stopFlag = true;
+    if (fmtCtx) {
+        avformat_close_input(&fmtCtx);
+        fmtCtx = nullptr;
+    }
+
+    if (opts) {
+        av_dict_free(&opts);
+    }
+}
+
+void Demuxer::initDemuxer()
+{
+    qDebug() << "url = " << url;
+    avformat_network_init();
+    avdevice_register_all();
+
+    PrintDshowDevices();
+    inputFmt = av_find_input_format(format.c_str());
+
+    if (!inputFmt) {
+        qDebug() << "Cannot find input format: " << format;
+        return;
+    }
+
+    AVDictionary *opts = nullptr;
+
+    // 根据设备类型设置不同的选项
+    if (type == AUDIO || type == MICROPHONE) {
+        // 音频设备：设置较小的缓冲区以减少延迟（50ms）
+        av_dict_set(&opts, "audio_buffer_size", "50", 0);
+        qDebug() << "[Demux] Audio device, set audio_buffer_size=50ms";
+    } else {
+        // 视频设备：设置帧率
+        av_dict_set(&opts, "framerate", "30", 0);
+    }
+
+    int ret = avformat_open_input(&fmtCtx, url.c_str(), inputFmt, &opts);
+    av_dict_free(&opts);
+
+    if (ret < 0) {
+        avformat_close_input(&fmtCtx);
+        printError(ret);
+        return;
+    }
+
+    ret = avformat_find_stream_info(fmtCtx, nullptr);
+    if (ret < 0) {
+        avformat_close_input(&fmtCtx);
+        printError(ret);
+        return;
+    }
+
+    for (size_t i = 0; i < fmtCtx->nb_streams; ++i) {
+        AVStream *stream = fmtCtx->streams[i];
+        AVCodecParameters *codecPar = stream->codecpar;
+
+        if (codecPar->codec_type == AVMEDIA_TYPE_AUDIO) {
+            aStream = stream;
+            aTimeBase = stream->time_base;
+        } else if (codecPar->codec_type == AVMEDIA_TYPE_VIDEO) {
+            vStream = stream;
+            vTimeBase = stream->time_base;
+        }
+    }
+    av_dict_free(&opts);
+}
+
+int Demuxer::getType()
+{
+    return type;
+}
+
+void Demuxer::PrintDshowDevices()
+{
+    // 枚举 gdigrab 的“源”（gdigrab 一般不实现设备列表，下面加了回退方案）
+    const AVInputFormat *fmt = av_find_input_format("gdigrab");
+    if (!fmt) {
+        qDebug() << "gdigrab input format not found, your FFmpeg may not include gdigrab.";
+        return;
+    }
+
+    // 1) 先尝试通过设备 API 列举（很多版本可能返回 0 或不支持）
+    AVDeviceInfoList *list = nullptr;
+    int count = avdevice_list_input_sources(const_cast<AVInputFormat *>(fmt),
+                                            nullptr,
+                                            nullptr,
+                                            &list);
+
+    if (count > 0 && list) {
+        std::cout << "Found " << list->nb_devices << " gdigrab sources:";
+        for (int i = 0; i < list->nb_devices; ++i) {
+            AVDeviceInfo *info = list->devices[i];
+            const char *name = (info && info->device_name) ? info->device_name : "";
+            const char *desc = (info && info->device_description) ? info->device_description : "";
+            std::cout << "  [" << i << "] name=" << name << " | desc=" << desc;
+        }
+        avdevice_free_list_devices(&list);
+        return;
+    }
+    avdevice_free_list_devices(&list);
+
+    // 2) 回退方案：让 gdigrab 把可抓取窗口列表打印到日志（等价于 CLI: ffmpeg -f gdigrab -list_windows 1 -i desktop）
+    AVFormatContext *tmpCtx = nullptr;
+    AVDictionary *opts = nullptr;
+    av_dict_set(&opts, "list_windows", "1", 0);
+    av_log_set_level(AV_LOG_INFO); // 确保能看到窗口列表输出
+
+    int ret = avformat_open_input(&tmpCtx, "desktop", fmt, &opts);
+    if (ret < 0) {
+        char err[256] = {0};
+        av_strerror(ret, err, sizeof(err));
+        qDebug() << "gdigrab list_windows failed: " << err;
+    } else {
+        // gdigrab 已在日志中打印了窗口列表，这里立即关闭
+        avformat_close_input(&tmpCtx);
+    }
+    av_dict_free(&opts);
+}
+
+void Demuxer::printError(int ret)
+{
+    {
+        char errorBuffer[AV_ERROR_MAX_STRING_SIZE];
+        int res = av_strerror(ret, errorBuffer, sizeof errorBuffer);
+        if (res < 0) {
+            qDebug() << "Unknow Error!";
+        } else {
+            qDebug() << "Error:" << errorBuffer;
+        }
+    }
+}

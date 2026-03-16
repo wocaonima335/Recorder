@@ -17,10 +17,6 @@ FFVResampler::~FFVResampler() {
     delete dstPars;
     dstPars = nullptr;
   }
-  if (vBuffer) {
-    av_freep(&vBuffer);
-    vBuffer = nullptr;
-  }
 }
 
 void FFVResampler::init(FFVideoPars *srcPars_, FFVideoPars *dstPars_) {
@@ -50,35 +46,28 @@ void FFVResampler::resample(AVFrame *srcFrame, AVFrame **dstFrame) {
 
 AVFrame *FFVResampler::allocFrame(FFVideoPars *vPars, AVFrame *srcFrame) {
   AVFrame *frame = av_frame_alloc();
-  int buffSize = av_image_get_buffer_size(vPars->pixFmtEnum, vPars->width,
-                                          vPars->height, 1);
-
-  if (buffSize > maxbufSize) {
-    maxbufSize = buffSize;
-    if (vBuffer) {
-      av_freep(&vBuffer);
-    }
-    vBuffer = static_cast<uint8_t *>(av_mallocz(buffSize));
-    if (!vBuffer) {
-      av_frame_free(&frame);
-      qWarning() << "[VResampler] malloc vBuffer error";
-      return nullptr;
-    }
-  }
-
-  int ret =
-      av_image_fill_arrays(frame->data, frame->linesize, vBuffer,
-                           vPars->pixFmtEnum, vPars->width, vPars->height, 1);
-  if (ret < 0) {
-    printError(ret);
-    av_frame_free(&frame);
+  if (!frame) {
     return nullptr;
   }
 
   frame->width = vPars->width;
   frame->height = vPars->height;
   frame->format = vPars->pixFmtEnum;
-  frame->pts = srcFrame->pts;
+  frame->pts = srcFrame ? srcFrame->pts : AV_NOPTS_VALUE;
+
+  int ret = av_frame_get_buffer(frame, 32);
+  if (ret < 0) {
+    printError(ret);
+    av_frame_free(&frame);
+    return nullptr;
+  }
+
+  ret = av_frame_make_writable(frame);
+  if (ret < 0) {
+    printError(ret);
+    av_frame_free(&frame);
+    return nullptr;
+  }
 
   return frame;
 }

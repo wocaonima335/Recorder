@@ -3,6 +3,10 @@ qt_add_library(recorder_module STATIC
     ffrecorder_p.h
     ffrecoder_p.cpp
     ffrecoder.cpp
+    capture_scheduler.h
+    capture_scheduler.cpp
+    capture_session.h
+    capture_session.cpp
     ffaudiosampler.h
     ffaudiosampler.cpp
 )

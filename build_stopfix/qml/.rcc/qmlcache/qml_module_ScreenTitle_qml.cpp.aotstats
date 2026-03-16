@@ -1,0 +1,60 @@
+[
+    {
+        "moduleFiles": [
+            {
+                "entries": [
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 30,
+                        "durationMicroseconds": 361,
+                        "errorMessage": "",
+                        "functionName": "horizontalAlignment",
+                        "line": 16
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 28,
+                        "durationMicroseconds": 136,
+                        "errorMessage": "",
+                        "functionName": "verticalAlignment",
+                        "line": 17
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 15,
+                        "durationMicroseconds": 189,
+                        "errorMessage": "",
+                        "functionName": "text",
+                        "line": 18
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 16,
+                        "durationMicroseconds": 134,
+                        "errorMessage": "",
+                        "functionName": "elide",
+                        "line": 21
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 23,
+                        "durationMicroseconds": 217,
+                        "errorMessage": "",
+                        "functionName": "left",
+                        "line": 13
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 24,
+                        "durationMicroseconds": 178,
+                        "errorMessage": "",
+                        "functionName": "right",
+                        "line": 14
+                    }
+                ],
+                "filepath": "D:/Qtprogram/bandicam/build_stopfix/qml/ScreenTitle.qml"
+            }
+        ],
+        "moduleId": "bandicam(qml_module)"
+    }
+]

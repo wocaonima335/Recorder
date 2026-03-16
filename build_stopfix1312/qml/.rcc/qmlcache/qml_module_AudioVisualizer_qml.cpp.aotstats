@@ -1,0 +1,108 @@
+[
+    {
+        "moduleFiles": [
+            {
+                "entries": [
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 33,
+                        "durationMicroseconds": 840,
+                        "errorMessage": "Cannot load property volumeLevel from (component in D:/Qtprogram/bandicam/build_stopfix1312/qml/AudioVisualizer.qml)::audioSampler with type QVariant.",
+                        "functionName": "currentVolume",
+                        "line": 42
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 32,
+                        "durationMicroseconds": 41,
+                        "errorMessage": "Cannot load property waveformData from (component in D:/Qtprogram/bandicam/build_stopfix1312/qml/AudioVisualizer.qml)::audioSampler with type QVariant.",
+                        "functionName": "waveformData",
+                        "line": 43
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 32,
+                        "durationMicroseconds": 21,
+                        "errorMessage": "Cannot load property spectrumData from (component in D:/Qtprogram/bandicam/build_stopfix1312/qml/AudioVisualizer.qml)::audioSampler with type QVariant.",
+                        "functionName": "spectrumData",
+                        "line": 44
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 17,
+                        "durationMicroseconds": 61,
+                        "errorMessage": "Cannot access value for name audioSampler",
+                        "functionName": "target",
+                        "line": 48
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 31,
+                        "durationMicroseconds": 0,
+                        "errorMessage": "Cannot resolve property type  for binding on onVolumeLevelChanged.",
+                        "functionName": "onVolumeLevelChanged",
+                        "line": 49
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 32,
+                        "durationMicroseconds": 0,
+                        "errorMessage": "Cannot resolve property type  for binding on onWaveformDataChanged.",
+                        "functionName": "onWaveformDataChanged",
+                        "line": 55
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 32,
+                        "durationMicroseconds": 0,
+                        "errorMessage": "Cannot resolve property type  for binding on onSpectrumDataChanged.",
+                        "functionName": "onSpectrumDataChanged",
+                        "line": 58
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 18,
+                        "durationMicroseconds": 439,
+                        "errorMessage": "Cannot access value for name backgroundColor",
+                        "functionName": "onPaint",
+                        "line": 68
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 9,
+                        "durationMicroseconds": 0,
+                        "errorMessage": "Functions without type annotations won't be compiled",
+                        "functionName": "drawVolumeIndicator",
+                        "line": 90
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 9,
+                        "durationMicroseconds": 0,
+                        "errorMessage": "Functions without type annotations won't be compiled",
+                        "functionName": "drawWaveform",
+                        "line": 138
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 9,
+                        "durationMicroseconds": 0,
+                        "errorMessage": "Functions without type annotations won't be compiled",
+                        "functionName": "drawSpectrum",
+                        "line": 179
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 23,
+                        "durationMicroseconds": 404,
+                        "errorMessage": "",
+                        "functionName": "fill",
+                        "line": 65
+                    }
+                ],
+                "filepath": "D:/Qtprogram/bandicam/build_stopfix1312/qml/AudioVisualizer.qml"
+            }
+        ],
+        "moduleId": "bandicam(qml_module)"
+    }
+]

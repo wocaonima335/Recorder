@@ -1,0 +1,31 @@
+<RCC>
+  <qresource prefix="/qt/qml/bandicam/">
+    <file alias="Main.qml">D:/Qtprogram/bandicam/qml/Main.qml</file>
+    <file alias="videopage.qml">D:/Qtprogram/bandicam/qml/videopage.qml</file>
+    <file alias="settingpage.qml">D:/Qtprogram/bandicam/qml/settingpage.qml</file>
+    <file alias="cuttingpage.qml">D:/Qtprogram/bandicam/qml/cuttingpage.qml</file>
+    <file alias="settinglist.qml">D:/Qtprogram/bandicam/qml/settinglist.qml</file>
+    <file alias="ScreenTitle.qml">D:/Qtprogram/bandicam/qml/ScreenTitle.qml</file>
+    <file alias="AudioVisualizer.qml">D:/Qtprogram/bandicam/qml/AudioVisualizer.qml</file>
+    <file alias="AudioIndicator.qml">D:/Qtprogram/bandicam/qml/AudioIndicator.qml</file>
+    <file alias="RecordButton.qml">D:/Qtprogram/bandicam/qml/RecordButton.qml</file>
+    <file alias="TimeDisplay.qml">D:/Qtprogram/bandicam/qml/TimeDisplay.qml</file>
+    <file alias="PanelBackground.qml">D:/Qtprogram/bandicam/qml/PanelBackground.qml</file>
+    <file alias="OptionsArea.qml">D:/Qtprogram/bandicam/qml/OptionsArea.qml</file>
+    <file alias="SourceSelectButton.qml">D:/Qtprogram/bandicam/qml/SourceSelectButton.qml</file>
+    <file alias="VerticalSeparator.qml">D:/Qtprogram/bandicam/qml/VerticalSeparator.qml</file>
+    <file alias="../icons/Pause.png">D:/Qtprogram/bandicam/qml/../icons/Pause.png</file>
+    <file alias="../icons/Setting.png">D:/Qtprogram/bandicam/qml/../icons/Setting.png</file>
+    <file alias="../icons/main.png">D:/Qtprogram/bandicam/qml/../icons/main.png</file>
+    <file alias="../icons/main-gray.png">D:/Qtprogram/bandicam/qml/../icons/main-gray.png</file>
+    <file alias="../icons/record.png">D:/Qtprogram/bandicam/qml/../icons/record.png</file>
+    <file alias="../icons/setting-gray.png">D:/Qtprogram/bandicam/qml/../icons/setting-gray.png</file>
+    <file alias="../icons/video-gray.png">D:/Qtprogram/bandicam/qml/../icons/video-gray.png</file>
+    <file alias="../icons/video.png">D:/Qtprogram/bandicam/qml/../icons/video.png</file>
+    <file alias="../icons/microphone.png">D:/Qtprogram/bandicam/qml/../icons/microphone.png</file>
+    <file alias="../icons/audio.png">D:/Qtprogram/bandicam/qml/../icons/audio.png</file>
+    <file alias="../icons/camera.png">D:/Qtprogram/bandicam/qml/../icons/camera.png</file>
+    <file alias="../icons/screen.png">D:/Qtprogram/bandicam/qml/../icons/screen.png</file>
+  </qresource>
+</RCC>
+

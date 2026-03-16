@@ -14,9 +14,24 @@ FFAPacketQueue::~FFAPacketQueue()
     delete impl;
 }
 
+MediaQueueReadResult<FFPacket> FFAPacketQueue::receive()
+{
+    return impl->receive();
+}
+
 FFPacket *FFAPacketQueue::dequeue()
 {
-    return impl->dequeue();
+    return receive().item;
+}
+
+MediaQueueReadResult<FFPacket> FFAPacketQueue::tryReceive()
+{
+    return impl->tryReceive();
+}
+
+FFPacket *FFAPacketQueue::tryDequeue()
+{
+    return tryReceive().item;
 }
 
 FFPacket *FFAPacketQueue::peekQueue() const
@@ -47,13 +62,21 @@ void FFAPacketQueue::enqueueFlush()
     ;
 }
 
+MediaQueueResult FFAPacketQueue::sendFinish()
+{
+    qDebug() << "[FFAPacketQueue] sendFinish serial=" << serial.load();
+    return impl->sendFinish();
+}
+
+void FFAPacketQueue::receiveFinish()
+{
+    qDebug() << "[FFAPacketQueue] receiveFinish serial=" << serial.load();
+    impl->receiveFinish();
+}
+
 void FFAPacketQueue::enqueueNull()
 {
-    FFPacket *ffpkt = static_cast<FFPacket *>(av_mallocz(sizeof(FFPacket)));
-    ffpkt->type = NULLP;
-    ffpkt->serial = serial.load();
-    ffpkt->packet.data = nullptr;
-    impl->enqueueFromSrc(ffpkt);
+    sendFinish();
 }
 
 void FFAPacketQueue::flushQueue()
@@ -80,14 +103,36 @@ void FFAPacketQueue::clearQueue()
     impl->clearQueue();
 }
 
-void FFAPacketQueue::wakeAllThread()
+bool FFAPacketQueue::isFinished() const
 {
-    impl->wakeAllThread();
+    return impl->isFinished();
 }
 
-void FFAPacketQueue::close()
+bool FFAPacketQueue::isClosed() const
 {
-    impl->close();
+    return impl->isClosed();
+}
+
+MediaQueueCloseReason FFAPacketQueue::closeReason() const
+{
+    return impl->closeReason();
+}
+
+int FFAPacketQueue::errorCode() const
+{
+    return impl->errorCode();
+}
+
+void FFAPacketQueue::wakeAllThread()
+{
+    close(MediaQueueCloseReason::RequestedStop);
+}
+
+void FFAPacketQueue::close(MediaQueueCloseReason reason, int errorCode)
+{
+    qDebug() << "[FFAPacketQueue] close reason=" << mediaQueueCloseReasonName(reason)
+             << "errorCode=" << errorCode;
+    impl->close(reason, errorCode);
 }
 
 void FFAPacketQueue::start()

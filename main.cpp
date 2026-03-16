@@ -1,21 +1,20 @@
-﻿#include "event/eventfactorymanager.h"
-#include "opengl/ffglitem.h"
+﻿#include "opengl/ffglitem.h"
+#include "recorder/capture_scheduler.h"
 #include "recorder/ffrecorder.h"
 
-#include "event/ffaudiosourcechangeevent.h"
-#include "event/ffclosesourceevent.h"
-#include "event/ffopensourceevent.h"
-#include "event/ffsourcechangeevent.h"
-#include "queue/ffeventqueue.h"
 
 #include <QDebug>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QGuiApplication>
 #include <QObject>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QRect>
 #include <QQuickWindow>
 #include <QTimer>
+#include <QTimer>
+#include <cstdlib>
 #include <cstdio>
 #include <memory>
 
@@ -47,98 +46,299 @@ void qtLogHandler(QtMsgType type, const QMessageLogContext &,
      << Qt::endl;
 }
 
-void init() { FFRecorder::getInstance().initialize(); }
+void init() { FFRecorder::getInstance().captureScheduler().initialize(); }
 
 void startRecording()
 {
   qDebug() << "开始录制...";
-
-  // 初始化录制器
-  FFRecorder::getInstance().initialize();
-
-  // 开始录制
-  FFRecorder::getInstance().startRecord();
-
-  const bool useScreen = FFSourceChangeEvent::sourceChanged.load();
-  demuxerType videoSource =
-      useScreen ? demuxerType::SCREEN : demuxerType::CAMERA;
-  std::string videoUrl =
-      useScreen ? FFRecordURLS::SCREEN_URL : FFRecordURLS::CAMERA_URL;
-
-  const bool useSystemAudio = FFAudioSourceChangeEvent::useSystemAudio.load();
-  demuxerType audioSource =
-      useSystemAudio ? demuxerType::AUDIO : demuxerType::MICROPHONE;
-  std::string audioUrl =
-      useSystemAudio ? FFRecordURLS::AUDIO_URL : FFRecordURLS::MICROPHONE_URL;
-
-  auto openEvent = std::make_unique<FFOpenSourceEvent>(
-      &FFRecorder::getInstance(), videoSource, videoUrl, audioSource, audioUrl,
-      "dshow");
-  FFEventQueue::getInstance().enqueue(openEvent.release());
+  FFRecorder::getInstance().captureScheduler().start();
 }
 
 void stopRecording()
 {
   qDebug() << "停止录制...";
-
-  // 重入保护：未在录制则直接返回
-  if (!FFRecorder::getInstance().isRecording())
-    return;
-
-  // 先停止录制状态（阻止新事件入队）
-  FFRecorder::getInstance().stopRecord();
-
-  // 同步关闭视频源
-  const bool useScreen = FFSourceChangeEvent::sourceChanged.load();
-  auto closeVideoEvent = std::make_unique<FFCloseSourceEvent>(
-      &FFRecorder::getInstance(),
-      useScreen ? demuxerType::SCREEN : demuxerType::CAMERA);
-  closeVideoEvent->work();
-
-  // 同步关闭音频源
-  auto closeAudioEvent = std::make_unique<FFCloseSourceEvent>(
-      &FFRecorder::getInstance(), demuxerType::AUDIO);
-  closeAudioEvent->work();
+  FFRecorder::getInstance().captureScheduler().stop();
 }
 
 void pauseRecording()
 {
-  ControlEventParams pauseRecordParams;
-  pauseRecordParams.type = ControlEventType::PAUSE;
-  pauseRecordParams.paused = true;
-  pauseRecordParams.ts_us = av_gettime_relative();
-
-  auto pauseRecordEvent = EventFactoryManager::getInstance().createEvent(
-      EventCategory::CONTROL, &FFRecorder::getInstance(), pauseRecordParams);
-  FFEventQueue::getInstance().enqueue(pauseRecordEvent.release());
+  FFRecorder::getInstance().captureScheduler().pause();
 }
 
 void readyRecording()
 {
-  ControlEventParams readyRecordParams;
-  readyRecordParams.type = ControlEventType::READY;
-  readyRecordParams.paused = false;
-  readyRecordParams.ts_us = av_gettime_relative();
-
-  auto readyRecordEvent = EventFactoryManager::getInstance().createEvent(
-      EventCategory::CONTROL, &FFRecorder::getInstance(), readyRecordParams);
-  FFEventQueue::getInstance().enqueue(readyRecordEvent.release());
+  FFRecorder::getInstance().captureScheduler().resume();
 }
 
 // 点击屏幕/摄像头区域时触发的源打开控制事件
 void openSourceByControl(bool useScreen)
 {
-  ControlEventParams params;
-  params.type = ControlEventType::SOURCECHANGE;
-  params.useScreen = useScreen;
-  params.sourceType = useScreen ? demuxerType::SCREEN : demuxerType::CAMERA;
-  params.url = useScreen ? FFRecordURLS::SCREEN_URL : FFRecordURLS::CAMERA_URL;
-  params.format = "dshow";
+  FFRecorder::getInstance().captureScheduler().changeVideoSource(useScreen);
+}
 
-  auto evt = EventFactoryManager::getInstance().createEvent(
-      EventCategory::CONTROL, &FFRecorder::getInstance(), params);
+void runAutoScenario(QObject *root)
+{
+  const QString scenario =
+      qEnvironmentVariable("BANDICAM_AUTOTEST_SCENARIO").trimmed();
+  if (scenario.isEmpty())
+    return;
 
-  evt->work();
+  const int quitDelay = qEnvironmentVariableIntValue(
+      "BANDICAM_AUTOTEST_QUIT_MS");
+  const int finalQuitDelay = quitDelay > 0 ? quitDelay : 5000;
+
+  qDebug() << "[AutoTest] scenario =" << scenario;
+
+  auto schedule = [](int delayMs, auto callback) {
+    QTimer::singleShot(delayMs, callback);
+  };
+
+  auto autoStateName = [](CaptureSchedulerState state) {
+    switch (state) {
+    case CaptureSchedulerState::Idle:
+      return QStringLiteral("Idle");
+    case CaptureSchedulerState::Preparing:
+      return QStringLiteral("Preparing");
+    case CaptureSchedulerState::Running:
+      return QStringLiteral("Running");
+    case CaptureSchedulerState::Paused:
+      return QStringLiteral("Paused");
+    case CaptureSchedulerState::Stopping:
+      return QStringLiteral("Stopping");
+    case CaptureSchedulerState::Failed:
+      return QStringLiteral("Failed");
+    }
+
+    return QStringLiteral("Unknown");
+  };
+
+  auto quitIssued = std::make_shared<std::atomic_bool>(false);
+  auto requestQuit = [quitIssued]() {
+    if (quitIssued->exchange(true, std::memory_order_acq_rel)) {
+      return;
+    }
+
+    qDebug() << "[AutoTest] quit";
+    QCoreApplication::quit();
+
+    QTimer::singleShot(1500, [] {
+      qWarning() << "[AutoTest] quit timeout, force exit";
+      ::_Exit(0);
+    });
+  };
+
+  auto scheduleWhenState =
+      [autoStateName](CaptureSchedulerState targetState,
+                      int timeoutMs,
+                      std::function<void()> callback,
+                      const QString &tag) {
+        auto timer = std::make_shared<QElapsedTimer>();
+        timer->start();
+        auto poller = std::make_shared<std::function<void()>>();
+        *poller = [targetState, timeoutMs, callback = std::move(callback), tag,
+                   timer, poller, autoStateName]() mutable {
+          const CaptureSchedulerState currentState =
+              FFRecorder::getInstance().captureScheduler().state();
+          if (currentState == targetState) {
+            qDebug() << "[AutoTest] state reached" << tag
+                     << autoStateName(currentState);
+            callback();
+            return;
+          }
+
+          if (timer->elapsed() >= timeoutMs) {
+            qWarning() << "[AutoTest] wait state timeout" << tag
+                       << "target=" << autoStateName(targetState)
+                       << "current=" << autoStateName(currentState)
+                       << "timeoutMs=" << timeoutMs;
+            return;
+          }
+
+          QTimer::singleShot(100, [poller] { (*poller)(); });
+        };
+
+        QTimer::singleShot(100, [poller] { (*poller)(); });
+      };
+
+  if (scenario == "start_then_open_camera") {
+    schedule(200, [] { openSourceByControl(false); });
+    schedule(500, [] { startRecording(); });
+    schedule(2200, [] { stopRecording(); });
+  } else if (scenario == "start_then_open_camera_only") {
+    schedule(200, [] { openSourceByControl(false); });
+    schedule(500, [] { startRecording(); });
+  } else if (scenario == "start_then_open_screen") {
+    schedule(200, [] { startRecording(); });
+    schedule(500, [] { openSourceByControl(true); });
+    schedule(2000, [] { stopRecording(); });
+  } else if (scenario == "start_then_open_screen_only") {
+    schedule(200, [] { startRecording(); });
+    schedule(500, [] { openSourceByControl(true); });
+  } else if (scenario == "start_then_stop") {
+    schedule(200, [] { startRecording(); });
+    schedule(1200, [] { stopRecording(); });
+  } else if (scenario == "start_wait5_stop") {
+    schedule(200, [] { startRecording(); });
+    scheduleWhenState(CaptureSchedulerState::Running,
+                      15000,
+                      [schedule, scheduleWhenState, requestQuit] {
+                        schedule(5000, [scheduleWhenState, requestQuit] {
+                          stopRecording();
+                          scheduleWhenState(CaptureSchedulerState::Idle,
+                                            15000,
+                                            requestQuit,
+                                            QStringLiteral("idle-after-stop"));
+                        });
+                      },
+                      QStringLiteral("running-before-stop"));
+  } else if (scenario == "start_stop_start_stop") {
+    schedule(200, [] { startRecording(); });
+    scheduleWhenState(
+        CaptureSchedulerState::Running,
+        15000,
+        [schedule, scheduleWhenState, requestQuit] {
+          schedule(3000, [schedule, scheduleWhenState, requestQuit] {
+            stopRecording();
+            scheduleWhenState(
+                CaptureSchedulerState::Idle,
+                15000,
+                [schedule, scheduleWhenState, requestQuit] {
+                  startRecording();
+                  scheduleWhenState(
+                      CaptureSchedulerState::Running,
+                      15000,
+                      [schedule, scheduleWhenState, requestQuit] {
+                        schedule(5000, [scheduleWhenState, requestQuit] {
+                          stopRecording();
+                          scheduleWhenState(CaptureSchedulerState::Idle,
+                                            15000,
+                                            requestQuit,
+                                            QStringLiteral("idle-after-second-stop"));
+                        });
+                      },
+                      QStringLiteral("second-running-before-stop"));
+                },
+                QStringLiteral("idle-before-second-start"));
+          });
+        },
+        QStringLiteral("first-running-before-stop"));
+  } else if (scenario == "start_then_pause_resume_stop") {
+    schedule(200, [] { startRecording(); });
+    scheduleWhenState(
+        CaptureSchedulerState::Running,
+        15000,
+        [schedule, scheduleWhenState, requestQuit] {
+          pauseRecording();
+          scheduleWhenState(
+              CaptureSchedulerState::Paused,
+              5000,
+              [schedule, scheduleWhenState, requestQuit] {
+                readyRecording();
+                scheduleWhenState(
+                    CaptureSchedulerState::Running,
+                    5000,
+                    [schedule, scheduleWhenState, requestQuit] {
+                      schedule(3000, [scheduleWhenState, requestQuit] {
+                        stopRecording();
+                        scheduleWhenState(CaptureSchedulerState::Idle,
+                                          15000,
+                                          requestQuit,
+                                          QStringLiteral("idle-after-pause-resume-stop"));
+                      });
+                    },
+                    QStringLiteral("running-after-resume"));
+              },
+              QStringLiteral("paused-before-resume"));
+        },
+        QStringLiteral("running-before-pause"));
+  } else if (scenario == "record_then_settings_page") {
+    schedule(200, [] { startRecording(); });
+    schedule(500, [root] {
+      QMetaObject::invokeMethod(root, "handleSettingItemClick",
+                                Q_ARG(int, 1),
+                                Q_ARG(QString, QStringLiteral("settings")));
+    });
+    schedule(2000, [] { stopRecording(); });
+  } else if (scenario == "record_then_settings_page_only") {
+    schedule(200, [] { startRecording(); });
+    schedule(500, [root] {
+      QMetaObject::invokeMethod(root, "handleSettingItemClick",
+                                Q_ARG(int, 1),
+                                Q_ARG(QString, QStringLiteral("settings")));
+    });
+  } else if (scenario == "record_then_video_list_page") {
+    schedule(200, [] { startRecording(); });
+    schedule(500, [root] {
+      QMetaObject::invokeMethod(root, "handleSettingItemClick",
+                                Q_ARG(int, 2),
+                                Q_ARG(QString, QStringLiteral("video-list")));
+    });
+    schedule(2000, [] { stopRecording(); });
+  } else if (scenario == "record_then_video_list_page_only") {
+    schedule(200, [] { startRecording(); });
+    schedule(500, [root] {
+      QMetaObject::invokeMethod(root, "handleSettingItemClick",
+                                Q_ARG(int, 2),
+                                Q_ARG(QString, QStringLiteral("video-list")));
+    });
+  } else if (scenario == "phase4_long_record_dynamic_screen") {
+    schedule(100, [] { openSourceByControl(true); });
+    schedule(300, [] { startRecording(); });
+    scheduleWhenState(
+        CaptureSchedulerState::Running,
+        15000,
+        [root, schedule, scheduleWhenState, requestQuit, finalQuitDelay] {
+          auto window = qobject_cast<QQuickWindow *>(root);
+          QTimer *moveTimer = nullptr;
+          if (window) {
+            const auto positions = std::make_shared<QVector<QRect>>(QVector<QRect>{
+                QRect(40, 40, 640, 500),
+                QRect(220, 60, 700, 520),
+                QRect(120, 140, 760, 540),
+                QRect(280, 110, 680, 510)});
+            const auto stepIndex = std::make_shared<int>(0);
+            moveTimer = new QTimer(root);
+            moveTimer->setInterval(700);
+            QObject::connect(moveTimer, &QTimer::timeout, root,
+                             [window, positions, stepIndex] {
+                               if (positions->isEmpty()) {
+                                 return;
+                               }
+                               const QRect rect =
+                                   positions->at(*stepIndex % positions->size());
+                               ++(*stepIndex);
+                               window->setX(rect.x());
+                               window->setY(rect.y());
+                               window->setWidth(rect.width());
+                               window->setHeight(rect.height());
+                               qDebug() << "[AutoTest] dynamic scene step"
+                                        << *stepIndex << rect;
+                             });
+            moveTimer->start();
+          } else {
+            qWarning() << "[AutoTest] dynamic scene: root is not a QQuickWindow";
+          }
+
+          const int stopDelayMs = std::max(1500, finalQuitDelay - 2000);
+          schedule(stopDelayMs,
+                   [moveTimer, scheduleWhenState, requestQuit] {
+                     if (moveTimer) {
+                       moveTimer->stop();
+                     }
+                     stopRecording();
+                     scheduleWhenState(
+                         CaptureSchedulerState::Idle,
+                         15000,
+                         requestQuit,
+                         QStringLiteral("idle-after-phase4-long-dynamic-stop"));
+                   });
+        },
+        QStringLiteral("running-before-phase4-long-dynamic"));
+  } else {
+    qDebug() << "[AutoTest] unknown scenario";
+  }
+
+  schedule(finalQuitDelay, requestQuit);
 }
 
 class QmlBridge : public QObject
@@ -160,51 +360,78 @@ int main(int argc, char *argv[])
 {
   qInstallMessageHandler(qtLogHandler);
   QGuiApplication app(argc, argv);
+  int exitCode = 0;
+  const bool autoTestMode =
+      !qEnvironmentVariable("BANDICAM_AUTOTEST_SCENARIO").trimmed().isEmpty();
 
   init();
 
+  QObject::connect(&app, &QCoreApplication::aboutToQuit, [] {
+    qDebug() << "[App] aboutToQuit";
+    PreviewBridge::instance().setPreviewItem(nullptr);
+    FFRecorder::getInstance().captureScheduler().stop();
+  });
+
   QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGLRhi);
 
-  QQmlApplicationEngine engine;
-  QObject::connect(
-      &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
-      []()
-      { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
-
-  // Register the recorder object with QML context before loading the module
-  qmlRegisterType<FFGLItem>("GLPreview", 1, 0, "GLView");
-  engine.rootContext()->setContextProperty("recorder",
-                                           &FFRecorder::getInstance());
-  engine.loadFromModule("bandicam", "Main");
-
-  if (!engine.rootObjects().isEmpty())
   {
-    auto root = engine.rootObjects().first();
+    QQmlApplicationEngine engine;
+    QObject::connect(
+        &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
+        []()
+        { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
 
-    // 绑定预览项
-    QObject *obj =
-        root->findChild<QObject *>("previewView", Qt::FindChildrenRecursively);
-    auto previewItem = qobject_cast<FFGLItem *>(obj);
-    PreviewBridge::instance().setPreviewItem(previewItem);
-    qDebug() << "PreviewItem set:" << previewItem;
+    // Register the recorder object with QML context before loading the module
+    qmlRegisterType<FFGLItem>("GLPreview", 1, 0, "GLView");
+    engine.rootContext()->setContextProperty("recorder",
+                                             &FFRecorder::getInstance());
+    engine.loadFromModule("bandicam", "Main");
 
-    static QmlBridge bridge;
-    QObject::connect(root, SIGNAL(startRecording()), &bridge,
-                     SLOT(onStartRecording()));
-    QObject::connect(root, SIGNAL(stopRecording()), &bridge,
-                     SLOT(onStopRecording()));
-    QObject::connect(root, SIGNAL(pauseRecording()), &bridge,
-                     SLOT(onPauseRecording()));
-    QObject::connect(root, SIGNAL(readyRecording()), &bridge,
-                     SLOT(onReadyRecording()));
-    QObject::connect(root, SIGNAL(openScreen()), &bridge, SLOT(onOpenScreen()));
-    QObject::connect(root, SIGNAL(openCamera()), &bridge, SLOT(onOpenCamera()));
+    if (!engine.rootObjects().isEmpty())
+    {
+      auto root = engine.rootObjects().first();
+
+      // 绑定预览项
+      QObject *obj =
+          root->findChild<QObject *>("previewView", Qt::FindChildrenRecursively);
+      auto previewItem = qobject_cast<FFGLItem *>(obj);
+      PreviewBridge::instance().setPreviewItem(previewItem);
+      qDebug() << "PreviewItem set:" << previewItem;
+
+      static QmlBridge bridge;
+      QObject::connect(root, SIGNAL(startRecording()), &bridge,
+                       SLOT(onStartRecording()));
+      QObject::connect(root, SIGNAL(stopRecording()), &bridge,
+                       SLOT(onStopRecording()));
+      QObject::connect(root, SIGNAL(pauseRecording()), &bridge,
+                       SLOT(onPauseRecording()));
+      QObject::connect(root, SIGNAL(readyRecording()), &bridge,
+                       SLOT(onReadyRecording()));
+      QObject::connect(root, SIGNAL(openScreen()), &bridge, SLOT(onOpenScreen()));
+      QObject::connect(root, SIGNAL(openCamera()), &bridge, SLOT(onOpenCamera()));
+
+      runAutoScenario(root);
+    }
+    else
+    {
+      qDebug() << "Failed to load QML root object";
+    }
+
+    exitCode = app.exec();
+    qDebug() << "[App] app.exec returned" << exitCode;
   }
-  else
+
+  if (autoTestMode)
   {
-    qDebug() << "Failed to load QML root object";
+    if (logFile.isOpen())
+    {
+      logFile.flush();
+    }
+    ::_Exit(exitCode);
   }
 
-  return app.exec();
+  PreviewBridge::instance().setPreviewItem(nullptr);
+  FFRecorder::destoryInstance();
+  return exitCode;
 }
 #include "main.moc"

@@ -28,10 +28,13 @@ public:
     ~FFVEncoder();
 
     void init(FFVPacketQueue *pktQueue_);
+    void requestDrainStop();
+    void requestAbort();
     void close();
     void wakeAllThread();
 
     int encode(AVFrame *frame, int streamIndex, int64_t pts, AVRational timeBase);
+    void finish(int streamIndex);
     AVCodecContext *getCodecCtx();
     FFVEncoderPars *getEncoderPars();
     void initVideo(AVFrame *frame, AVRational fps);

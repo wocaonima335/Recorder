@@ -4,31 +4,53 @@
 
 FFVFrameQueue::FFVFrameQueue()
     : impl(new FFBoundedQueue<AVFrame, AVFrameTraits>(30))
-{}
+{
+    m_lastStatsTime = std::chrono::steady_clock::now();
+}
 
 FFVFrameQueue::~FFVFrameQueue()
 {
     close();
+    delete impl;
+}
+
+MediaQueueReadResult<AVFrame> FFVFrameQueue::receive()
+{
+    return impl->receive();
 }
 
 void FFVFrameQueue::enqueue(AVFrame *srcFrame)
 {
     // auto start = std::chrono::steady_clock::now();
+    qDebug() << "[FFVFrameQueue] enqueue enter";
     impl->enqueueFromSrc(srcFrame);
+    qDebug() << "[FFVFrameQueue] enqueue leave";
     // auto end = std::chrono::steady_clock::now();
 
     m_enqueueCount.fetch_add(1, std::memory_order_relaxed);
 }
 
+MediaQueueResult FFVFrameQueue::sendFinish()
+{
+    qDebug() << "[FFVFrameQueue] sendFinish";
+    return impl->sendFinish();
+}
+
+void FFVFrameQueue::receiveFinish()
+{
+    qDebug() << "[FFVFrameQueue] receiveFinish";
+    impl->receiveFinish();
+}
+
 AVFrame *FFVFrameQueue::dequeue()
 {
     // auto start = std::chrono::steady_clock::now();
-    AVFrame *frame = impl->dequeue();
+    AVFrame *frame = receive().item;
     // auto end = std::chrono::steady_clock::now();
 
-    // if (frame) {
-    //     m_dequeueCount.fetch_add(1, std::memory_order_relaxed);
-    // }
+    if (frame) {
+        m_dequeueCount.fetch_add(1, std::memory_order_relaxed);
+    }
 
     // auto wait_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
     // if (wait_ms > 50) { // 超过50ms警告
@@ -51,7 +73,7 @@ void FFVFrameQueue::clearQueue()
 
 void FFVFrameQueue::enqueueNull()
 {
-    impl->enqueueNull();
+    sendFinish();
 }
 
 void FFVFrameQueue::flushQueue()
@@ -59,9 +81,11 @@ void FFVFrameQueue::flushQueue()
     impl->flushQueue();
 }
 
-void FFVFrameQueue::close()
+void FFVFrameQueue::close(MediaQueueCloseReason reason, int errorCode)
 {
-    impl->close();
+    qDebug() << "[FFVFrameQueue] close reason=" << mediaQueueCloseReasonName(reason)
+             << "errorCode=" << errorCode;
+    impl->close(reason, errorCode);
 }
 
 void FFVFrameQueue::start()
@@ -72,6 +96,26 @@ void FFVFrameQueue::start()
 bool FFVFrameQueue::peekEmpty()
 {
     return impl->peekEmpty();
+}
+
+bool FFVFrameQueue::isFinished() const
+{
+    return impl->isFinished();
+}
+
+bool FFVFrameQueue::isClosed() const
+{
+    return impl->isClosed();
+}
+
+MediaQueueCloseReason FFVFrameQueue::closeReason() const
+{
+    return impl->closeReason();
+}
+
+int FFVFrameQueue::errorCode() const
+{
+    return impl->errorCode();
 }
 
 AVFrame *FFVFrameQueue::peekQueue()
@@ -93,4 +137,11 @@ void FFVFrameQueue::printQueueStats() const
 
         m_lastStatsTime = now;
     }
+}
+
+void FFVFrameQueue::resetStats()
+{
+    m_enqueueCount.store(0, std::memory_order_relaxed);
+    m_dequeueCount.store(0, std::memory_order_relaxed);
+    m_lastStatsTime = std::chrono::steady_clock::now();
 }

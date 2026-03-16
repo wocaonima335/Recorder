@@ -12,6 +12,12 @@ public:
 
 private:
     void close();
+    void closeAudioSourceChain();
+    void closeVideoSourceChain();
+    void drainAudioEncoderPath();
+    void drainVideoEncoderPath();
+    void stopAudioInputPath();
+    void stopVideoInputPath();
 
 private:
     int sourceType;

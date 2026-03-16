@@ -9,6 +9,12 @@ FFAFrameQueue::FFAFrameQueue()
 FFAFrameQueue::~FFAFrameQueue()
 {
     close();
+    delete impl;
+}
+
+MediaQueueReadResult<AVFrame> FFAFrameQueue::receive()
+{
+    return impl->receive();
 }
 
 void FFAFrameQueue::enqueue(AVFrame *srcFrame)
@@ -16,14 +22,26 @@ void FFAFrameQueue::enqueue(AVFrame *srcFrame)
     impl->enqueueFromSrc(srcFrame);
 }
 
+MediaQueueResult FFAFrameQueue::sendFinish()
+{
+    qDebug() << "[FFAFrameQueue] sendFinish";
+    return impl->sendFinish();
+}
+
+void FFAFrameQueue::receiveFinish()
+{
+    qDebug() << "[FFAFrameQueue] receiveFinish";
+    impl->receiveFinish();
+}
+
 void FFAFrameQueue::enqueueNull()
 {
-    impl->enqueueNull();
+    sendFinish();
 }
 
 AVFrame *FFAFrameQueue::dequeue()
 {
-    return impl->dequeue();
+    return receive().item;
 }
 
 void FFAFrameQueue::wakeAllThread()
@@ -41,15 +59,41 @@ void FFAFrameQueue::flushQueue()
     impl->flushQueue();
 }
 
-void FFAFrameQueue::close()
+void FFAFrameQueue::close(MediaQueueCloseReason reason, int errorCode)
 {
-    wakeAllThread();
-    clearQueue();
+    qDebug() << "[FFAFrameQueue] close reason=" << mediaQueueCloseReasonName(reason)
+             << "errorCode=" << errorCode;
+    impl->close(reason, errorCode);
 }
 
 void FFAFrameQueue::start()
 {
     impl->start();
+}
+
+bool FFAFrameQueue::peekEmpty()
+{
+    return impl->peekEmpty();
+}
+
+bool FFAFrameQueue::isFinished() const
+{
+    return impl->isFinished();
+}
+
+bool FFAFrameQueue::isClosed() const
+{
+    return impl->isClosed();
+}
+
+MediaQueueCloseReason FFAFrameQueue::closeReason() const
+{
+    return impl->closeReason();
+}
+
+int FFAFrameQueue::errorCode() const
+{
+    return impl->errorCode();
 }
 
 AVFrame *FFAFrameQueue::peekQueue()

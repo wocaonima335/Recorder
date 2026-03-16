@@ -1,0 +1,14 @@
+﻿{
+    "RecordDurationSec":  12,
+    "ArtifactDir":  "D:\\Qtprogram\\bandicam\\build_stopfix1312\\test-logs\\\\phase4-long-record-20260315-083833",
+    "LogPath":  "D:\\Qtprogram\\bandicam\\build_stopfix1312\\test-logs\\\\phase4-long-record-20260315-083833\\phase4-long-record.log",
+    "OutputPath":  "D:\\Qtprogram\\bandicam\\build_stopfix1312\\test-logs\\\\phase4-long-record-20260315-083833\\captured-output.mp4",
+    "DemuxUnique":  78,
+    "EncoderUnique":  1,
+    "PreviewUnique":  10,
+    "FormatDuration":  0.533333,
+    "AudioDuration":  0.533333,
+    "VideoDuration":  0.233333,
+    "AvDurationDelta":  0.29999999999999993,
+    "ExitCode":  0
+}

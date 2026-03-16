@@ -28,21 +28,65 @@ void FFAEncoder::close()
         delete aPars;
         aPars = nullptr;
     }
+
+    pendingFrame.samples = 0;
+    pendingFrame.next_pts = AV_NOPTS_VALUE;
+    for (int ch = 0; ch < 8; ++ch) {
+        pendingFrame.data[ch].clear();
+        pendingFrame.data[ch].shrink_to_fit();
+    }
     qDebug() << "[AEnc] close";
 }
 
 void FFAEncoder::wakeAllThread()
 {
+    requestAbort();
+}
+
+void FFAEncoder::requestDrainStop()
+{
+    qDebug() << "[AEnc] requestDrainStop";
+}
+
+void FFAEncoder::requestAbort()
+{
     if (pktQueue) {
-        pktQueue->wakeAllThread();
+        pktQueue->close(MediaQueueCloseReason::RequestedStop);
     }
 }
 
 int FFAEncoder::encode(AVFrame *frame, int streamIndex, int64_t pts, AVRational timeBase)
 {
     std::lock_guard<std::mutex> lock(mutex);
+    Q_UNUSED(timeBase);
 
-    if (frame == nullptr || codecCtx == nullptr) {
+    if (codecCtx == nullptr) {
+        return 0;
+    }
+
+    if (frame == nullptr) {
+        int ret_send = avcodec_send_frame(codecCtx, nullptr);
+        if (ret_send < 0 && ret_send != AVERROR_EOF) {
+            printError(ret_send);
+            return -1;
+        }
+
+        while (true) {
+            AVPacket *pkt = av_packet_alloc();
+            int ret = avcodec_receive_packet(codecCtx, pkt);
+            if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
+                av_packet_free(&pkt);
+                break;
+            }
+            if (ret < 0) {
+                av_packet_free(&pkt);
+                printError(ret);
+                return -1;
+            }
+
+            pkt->stream_index = streamIndex;
+            pktQueue->enqueue(pkt);
+        }
         return 0;
     }
 
@@ -53,6 +97,12 @@ int FFAEncoder::encode(AVFrame *frame, int streamIndex, int64_t pts, AVRational 
     int frame_size = codecCtx->frame_size;
     int input_samples = frame->nb_samples;
     int bytes_per_sample = av_get_bytes_per_sample(codecCtx->sample_fmt);
+
+    if (pendingFrame.next_pts == AV_NOPTS_VALUE) {
+        pendingFrame.next_pts = (pts != AV_NOPTS_VALUE && pts >= 0) ? pts : 0;
+    } else if (pendingFrame.samples == 0 && pts != AV_NOPTS_VALUE) {
+        pendingFrame.next_pts = std::max(pendingFrame.next_pts, pts);
+    }
 
     std::vector<uint8_t> merged_data[8];
     int total_samples = pendingFrame.samples + input_samples;
@@ -134,6 +184,14 @@ int FFAEncoder::encode(AVFrame *frame, int streamIndex, int64_t pts, AVRational 
     return 0;
 }
 
+void FFAEncoder::finish(int streamIndex)
+{
+    encode(nullptr, streamIndex, AV_NOPTS_VALUE, codecCtx ? codecCtx->time_base : AVRational{0, 1});
+    if (pktQueue) {
+        pktQueue->sendFinish();
+    }
+}
+
 FFAEncoderPars *FFAEncoder::getEncoderPars()
 {
     std::lock_guard<std::mutex> lock(mutex);
@@ -148,10 +206,8 @@ AVCodecContext *FFAEncoder::getCodecCtx()
 void FFAEncoder::flush()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    if (codecCtx) {
-        avcodec_flush_buffers(codecCtx);
-    }
     pendingFrame.samples = 0;
+    pendingFrame.next_pts = AV_NOPTS_VALUE;
     for (int ch = 0; ch < 8; ++ch) {
         pendingFrame.data[ch].clear();
         pendingFrame.data[ch].shrink_to_fit();

@@ -8,6 +8,7 @@ qt_add_library(demuxer_module STATIC
 target_link_libraries(demuxer_module
     PRIVATE 
         Qt6::Core
+        Qt6::Gui
         ${FFMPEG_LIBRARIES}
         queue_module
 )

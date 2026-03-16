@@ -10,16 +10,24 @@ public:
     explicit FFVFrameQueue();
     ~FFVFrameQueue();
 
+    MediaQueueReadResult<AVFrame> receive();
     void enqueue(AVFrame *srcFrame);
+    MediaQueueResult sendFinish();
+    void receiveFinish();
     AVFrame *dequeue();
 
     void wakeAllThread();
     void clearQueue();
     void enqueueNull();
     void flushQueue();
-    void close();
+    void close(MediaQueueCloseReason reason = MediaQueueCloseReason::RequestedStop,
+               int errorCode = 0);
     void start();
     bool peekEmpty();
+    bool isFinished() const;
+    bool isClosed() const;
+    MediaQueueCloseReason closeReason() const;
+    int errorCode() const;
 
     // 新增监控方法
     void printQueueStats() const;

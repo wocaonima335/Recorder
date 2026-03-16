@@ -3,7 +3,6 @@ import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 import QtQuick.Window 2.15
 import QtQuick.Controls.Material 2.15
-import QtQuick.Effects
 import GLPreview 1.0
 
 ApplicationWindow {
@@ -262,96 +261,83 @@ ApplicationWindow {
             border.color: "#15171B"
             border.width: 1
 
-            // 内容区域容器 (用于统一做圆角剪裁)
-            Item {
+            GLView {
+                id: previewView
                 anchors.fill: parent
-                layer.enabled: true
-                layer.effect: MultiEffect {
-                    maskEnabled: true
-                    maskSource: ShaderEffectSource {
-                        sourceItem: Rectangle {
-                            width: rightPanel.width
-                            height: rightPanel.height
-                            radius: rightPanel.radius
-                        }
-                        hideSource: true
+                anchors.margins: rightPanel.border.width
+                keepRatio: true
+                objectName: "previewView"
+                z: 0
+                // 仅在当前页面需要预览时显示，且位于底层
+                visible: stackview.currentItem && stackview.currentItem.showPreview === true
+            }
+
+            StackView {
+                id: stackview
+                anchors.fill: parent
+                anchors.margins: rightPanel.border.width
+                initialItem: "videopage.qml"
+                z: 1
+
+                // 背景透明，以便透出底部的 GLView
+                background: Item { }
+
+                // 切换动画配置
+                pushEnter: Transition {
+                    PropertyAnimation {
+                        property: "opacity"
+                        from: 0
+                        to: 1
+                        duration: 200
+                    }
+                    NumberAnimation {
+                        property: "y"
+                        from: 20
+                        to: 0
+                        duration: 300
+                        easing.type: Easing.OutCubic
                     }
                 }
 
-                GLView {
-                    id: previewView
-                    anchors.fill: parent
-                    keepRatio: true
-                    objectName: "previewView"
-                    // 仅在当前页面需要预览时显示，且位于底层
-                    visible: stackview.currentItem && stackview.currentItem.showPreview === true
+                pushExit: Transition {
+                    PropertyAnimation {
+                        property: "opacity"
+                        from: 1
+                        to: 0
+                        duration: 200
+                    }
                 }
 
-                StackView {
-                    id: stackview
-                    anchors.fill: parent
-                    initialItem: "videopage.qml"
-
-                    // 背景透明，以便透出底部的 GLView
-                    background: Item { }
-
-                    // 切换动画配置
-                    pushEnter: Transition {
-                        PropertyAnimation {
-                            property: "opacity"
-                            from: 0
-                            to: 1
-                            duration: 200
-                        }
-                        NumberAnimation {
-                            property: "y"
-                            from: 20
-                            to: 0
-                            duration: 300
-                            easing.type: Easing.OutCubic
-                        }
+                popEnter: Transition {
+                    PropertyAnimation {
+                        property: "opacity"
+                        from: 0
+                        to: 1
+                        duration: 200
                     }
+                }
 
-                    pushExit: Transition {
-                        PropertyAnimation {
-                            property: "opacity"
-                            from: 1
-                            to: 0
-                            duration: 200
-                        }
+                popExit: Transition {
+                    PropertyAnimation {
+                        property: "opacity"
+                        from: 1
+                        to: 0
+                        duration: 200
                     }
+                    NumberAnimation {
+                        property: "y"
+                        from: 0
+                        to: 20
+                        duration: 300
+                        easing.type: Easing.OutCubic
+                    }
+                }
 
-                    popEnter: Transition {
-                        PropertyAnimation {
-                            property: "opacity"
-                            from: 0
-                            to: 1
-                            duration: 200
-                        }
-                    }
-
-                    popExit: Transition {
-                        PropertyAnimation {
-                            property: "opacity"
-                            from: 1
-                            to: 0
-                            duration: 200
-                        }
-                        NumberAnimation {
-                            property: "y"
-                            from: 0
-                            to: 20
-                            duration: 300
-                            easing.type: Easing.OutCubic
-                        }
-                    }
-
-                    replaceEnter: Transition {
-                        PropertyAnimation { property: "opacity"; from: 0; to: 1; duration: 200 }
-                    }
-                    replaceExit: Transition {
-                        PropertyAnimation { property: "opacity"; from: 1; to: 0; duration: 200 }
-                    }
+                replaceEnter: Transition {
+                    PropertyAnimation { property: "opacity"; from: 0; to: 1; duration: 200 }
+                }
+                replaceExit: Transition {
+                    PropertyAnimation { property: "opacity"; from: 1; to: 0; duration: 200 }
                 }
             }
         }

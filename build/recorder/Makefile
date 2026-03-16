@@ -157,6 +157,7 @@ preinstall/fast:
 
 # clear depends
 depend:
+	cd /d D:\Qtprogram\bandicam\build && $(CMAKE_COMMAND) -P D:\Qtprogram\bandicam\build\CMakeFiles\VerifyGlobs.cmake
 	cd /d D:\Qtprogram\bandicam\build && $(CMAKE_COMMAND) -S$(CMAKE_SOURCE_DIR) -B$(CMAKE_BINARY_DIR) --check-build-system CMakeFiles\Makefile.cmake 1
 .PHONY : depend
 
@@ -201,6 +202,54 @@ recorder_module_autogen: recorder/CMakeFiles/recorder_module_autogen.dir/rule
 recorder_module_autogen/fast:
 	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f recorder\CMakeFiles\recorder_module_autogen.dir\build.make recorder/CMakeFiles/recorder_module_autogen.dir/build
 .PHONY : recorder_module_autogen/fast
+
+capture_scheduler.obj: capture_scheduler.cpp.obj
+.PHONY : capture_scheduler.obj
+
+# target to build an object file
+capture_scheduler.cpp.obj:
+	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f recorder\CMakeFiles\recorder_module.dir\build.make recorder/CMakeFiles/recorder_module.dir/capture_scheduler.cpp.obj
+.PHONY : capture_scheduler.cpp.obj
+
+capture_scheduler.i: capture_scheduler.cpp.i
+.PHONY : capture_scheduler.i
+
+# target to preprocess a source file
+capture_scheduler.cpp.i:
+	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f recorder\CMakeFiles\recorder_module.dir\build.make recorder/CMakeFiles/recorder_module.dir/capture_scheduler.cpp.i
+.PHONY : capture_scheduler.cpp.i
+
+capture_scheduler.s: capture_scheduler.cpp.s
+.PHONY : capture_scheduler.s
+
+# target to generate assembly for a file
+capture_scheduler.cpp.s:
+	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f recorder\CMakeFiles\recorder_module.dir\build.make recorder/CMakeFiles/recorder_module.dir/capture_scheduler.cpp.s
+.PHONY : capture_scheduler.cpp.s
+
+capture_session.obj: capture_session.cpp.obj
+.PHONY : capture_session.obj
+
+# target to build an object file
+capture_session.cpp.obj:
+	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f recorder\CMakeFiles\recorder_module.dir\build.make recorder/CMakeFiles/recorder_module.dir/capture_session.cpp.obj
+.PHONY : capture_session.cpp.obj
+
+capture_session.i: capture_session.cpp.i
+.PHONY : capture_session.i
+
+# target to preprocess a source file
+capture_session.cpp.i:
+	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f recorder\CMakeFiles\recorder_module.dir\build.make recorder/CMakeFiles/recorder_module.dir/capture_session.cpp.i
+.PHONY : capture_session.cpp.i
+
+capture_session.s: capture_session.cpp.s
+.PHONY : capture_session.s
+
+# target to generate assembly for a file
+capture_session.cpp.s:
+	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f recorder\CMakeFiles\recorder_module.dir\build.make recorder/CMakeFiles/recorder_module.dir/capture_session.cpp.s
+.PHONY : capture_session.cpp.s
 
 ffaudiosampler.obj: ffaudiosampler.cpp.obj
 .PHONY : ffaudiosampler.obj
@@ -313,6 +362,12 @@ help:
 	@echo ... recorder_module_autogen
 	@echo ... recorder_module_automoc_json_extraction
 	@echo ... recorder_module
+	@echo ... capture_scheduler.obj
+	@echo ... capture_scheduler.i
+	@echo ... capture_scheduler.s
+	@echo ... capture_session.obj
+	@echo ... capture_session.i
+	@echo ... capture_session.s
 	@echo ... ffaudiosampler.obj
 	@echo ... ffaudiosampler.i
 	@echo ... ffaudiosampler.s
@@ -336,6 +391,7 @@ help:
 # No rule that depends on this can have commands that come from listfiles
 # because they might be regenerated.
 cmake_check_build_system:
+	cd /d D:\Qtprogram\bandicam\build && $(CMAKE_COMMAND) -P D:\Qtprogram\bandicam\build\CMakeFiles\VerifyGlobs.cmake
 	cd /d D:\Qtprogram\bandicam\build && $(CMAKE_COMMAND) -S$(CMAKE_SOURCE_DIR) -B$(CMAKE_BINARY_DIR) --check-build-system CMakeFiles\Makefile.cmake 0
 .PHONY : cmake_check_build_system
 

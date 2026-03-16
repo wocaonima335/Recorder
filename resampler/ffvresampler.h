@@ -26,8 +26,6 @@ private:
     SwsContext *swsCtx = nullptr;
     FFVideoPars *srcPars = nullptr;
     FFVideoPars *dstPars = nullptr;
-    uint8_t *vBuffer = nullptr;
-    int maxbufSize = -1;
 };
 
 #endif // FFVRESAMPLER_H

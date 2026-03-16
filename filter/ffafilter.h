@@ -44,6 +44,7 @@ public:
                                  int64_t pauseTime,
                                  AudioSourceType sourceType);
     void forwardAudioFrame(AVFrame *frame, int64_t startTime, int64_t pauseTime);
+    void sendFinish();
 
     void setSystemAudioVolume(double volume);
     void setMicrophoneAudioVolume(double volume);

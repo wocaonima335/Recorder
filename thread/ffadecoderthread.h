@@ -13,6 +13,8 @@ public:
     virtual ~FFADecoderThread() override;
 
     void init(FFADecoder *aDecoder_, FFAPacketQueue *aPktQueue_);
+    void requestDrainStop();
+    void requestAbort();
     void wakeAllThread();
     void close();
 

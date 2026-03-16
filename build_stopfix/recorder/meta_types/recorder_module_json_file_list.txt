@@ -1,0 +1,2 @@
+D:/Qtprogram/bandicam/build_stopfix/recorder/recorder_module_autogen/include/../EWIEGA46WW/moc_ffaudiosampler.cpp.json
+D:/Qtprogram/bandicam/build_stopfix/recorder/recorder_module_autogen/include/../EWIEGA46WW/moc_ffrecorder.cpp.json

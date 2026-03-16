@@ -19,6 +19,7 @@ private:
     void ensureProgram();
     void ensureBuffers();
     void ensureTextures();
+    void maybeLogRenderedOutput();
 
 private:
     QSize m_fboSize;
@@ -28,7 +29,11 @@ private:
 
     QByteArray m_yData, m_uData, m_vData;
     int m_imgWidth = 0, m_imgHeight = 0;
+    quint64 m_previewVersion = 0;
+    quint64 m_previewFingerprint = 0;
     bool m_glInitialized = false;
+    qint64 m_lastRenderOutputLogMs = 0;
+    quint64 m_lastRenderOutputVersion = 0;
 };
 
 #endif // FFGLRENDERER_H

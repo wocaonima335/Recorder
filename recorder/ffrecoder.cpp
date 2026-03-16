@@ -1,8 +1,7 @@
 #include "ffrecorder.h"
 
-#include "event/ffaudiosourcechangeevent.h"
-#include "event/ffsourcechangeevent.h"
-#include "queue/ffeventqueue.h"
+#include "capture_session.h"
+#include "capture_scheduler.h"
 
 #include <QDebug>
 
@@ -36,25 +35,28 @@ void FFRecorder::initialize() {
   QMetaObject::invokeMethod(this, "audioSamplerChanged", Qt::QueuedConnection);
 }
 
-void FFRecorder::startRecord() {
+void FFRecorder::startRecord(const CaptureConfig &config) {
   if (!m_initialized.load(std::memory_order_acquire))
     initialize();
 
+  qDebug() << "[FFRecorder] startRecord enter";
   std::lock_guard<std::mutex> lock(m_mutex);
   if (m_isRecording.load(std::memory_order_acquire))
     return;
 
-  // 根据当前源重新绑定 vFilter 和 vFilterThread，修复源切换后绑定不更新的问题
-  bool useScreen =
-      FFSourceChangeEvent::sourceChanged.load(std::memory_order_acquire);
+  // 根据当前源重新绑定 video filter node，decoder 输出边指向当前视频源，
+  // filter 输出边固定指向统一的 encoder 输入队列。
+  const bool useScreen = config.useScreen;
   demuxerType currentSource =
       useScreen ? demuxerType::SCREEN : demuxerType::CAMERA;
-  d->vFilterThread->init(d->vDecoderFrmQueue[currentSource], d->vFilter);
-  d->vFilter->init(d->vDecoderFrmQueue[currentSource],
-                   d->vDecoder[currentSource]);
+  d->vFilterThread->updateQueue(d->vDecoderFrmQueue[currentSource]);
+  d->vFilter->updateDecoder(d->vDecoder[currentSource]);
+  d->vFilterThread->openVideoSource(currentSource);
+  d->vFilterThread->closeVideoSource(useScreen ? demuxerType::CAMERA
+                                               : demuxerType::SCREEN);
+  qDebug() << "[FFRecorder] video filter rebound";
 
-  bool useSystemAudio =
-      FFAudioSourceChangeEvent::useSystemAudio.load(std::memory_order_acquire);
+  const bool useSystemAudio = config.useSystemAudio;
   if (useSystemAudio) {
     d->aFilterThread->openAudioSource(demuxerType::AUDIO);
     d->aFilterThread->closeAudioSource(demuxerType::MICROPHONE);
@@ -62,6 +64,10 @@ void FFRecorder::startRecord() {
     d->aFilterThread->closeAudioSource(demuxerType::AUDIO);
     d->aFilterThread->openAudioSource(demuxerType::MICROPHONE);
   }
+  qDebug() << "[FFRecorder] audio source flags updated";
+  d->aFilter->initalize(d->aFilterEncoderFrmQueue,
+                        d->aDecoder[aDecoderType::A_AUDIO],
+                        d->aDecoder[aDecoderType::A_MICROPHONE]);
 
   // 清空所有解码队列，防止残留数据导致时间戳混乱
   for (size_t i = 0; i < FFRecordContextType::V_DECODER_SIZE; i++) {
@@ -81,37 +87,61 @@ void FFRecorder::startRecord() {
     d->vEncoderPktQueue->clearQueue();
   if (d->aEncoderPktQueue)
     d->aEncoderPktQueue->clearQueue();
+  if (d->vFilterEncoderFrmQueue)
+    d->vFilterEncoderFrmQueue->clearQueue();
+  if (d->aFilterEncoderFrmQueue)
+    d->aFilterEncoderFrmQueue->clearQueue();
+  if (d->syncQueue)
+    d->syncQueue->reset();
+  qDebug() << "[FFRecorder] queues cleared";
 
   int64_t t0 = av_gettime_relative(); // 统一墙钟起点
-  d->aEncoderThread->setStartTimeUs(t0);
-  d->vEncoderThread->setStartTimeUs(t0);
+  qDebug() << "[FFRecorder] provisional start clock prepared, real arm deferred until sources start:" << t0;
   d->audioSampler->clear();
+  qDebug() << "[FFRecorder] audio sampler cleared";
   d->audioSampler->start();
-  FFEventQueue::getInstance().start();
-  m_eventLoop->start();
+  qDebug() << "[FFRecorder] audio sampler started";
   m_isRecording.store(true, std::memory_order_release);
   QMetaObject::invokeMethod(this, "isRecordingChanged", Qt::QueuedConnection);
+  qDebug() << "[FFRecorder] startRecord leave";
+}
+
+void FFRecorder::applyPauseState(bool paused, int64_t tsUs) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  if (d->syncQueue) {
+    d->syncQueue->onPauseChanged(paused, tsUs);
+  }
+  if (d->vFilterThread) {
+    d->vFilterThread->onPauseChanged(paused, tsUs);
+  }
+  if (d->aFilterThread) {
+    d->aFilterThread->onPauseChanged(paused, tsUs);
+  }
+  if (d->vEncoderThread) {
+    d->vEncoderThread->onPauseChanged(paused, tsUs);
+  }
+  if (d->aEncoderThread) {
+    d->aEncoderThread->onPauseChanged(paused, tsUs);
+  }
 }
 
 void FFRecorder::stopRecord() {
   if (!m_isRecording.load(std::memory_order_acquire))
     return;
 
-  // 先停止事件循环（不持锁，避免死锁）
-  if (m_eventLoop) {
-    m_eventLoop->stop();
-    m_eventLoop->wakeAllThread();
-    m_eventLoop->wait();
-  }
-
-  std::lock_guard<std::mutex> lock(m_mutex);
-  FFEventQueue::getInstance().clearQueue();
-  d->audioSampler->stop();
-  d->audioSampler->clear();
-
-  setCaptureTimeText("00:00.0");
+  qDebug() << "[FFRecorder] stopRecord enter";
   m_isRecording.store(false, std::memory_order_release);
   QMetaObject::invokeMethod(this, "isRecordingChanged", Qt::QueuedConnection);
+  qDebug() << "[FFRecorder] recording flag cleared before shutdown";
+
+  std::lock_guard<std::mutex> lock(m_mutex);
+  d->audioSampler->stop();
+  d->audioSampler->clear();
+  qDebug() << "[FFRecorder] audio sampler stopped and cleared";
+  qDebug() << "[FFRecorder] pipeline drain delegated to CaptureSession";
+
+  setCaptureTimeText("00:00.0");
+  qDebug() << "[FFRecorder] stopRecord leave";
 }
 
 FFRecorderPrivate *FFRecorder::getContext() { return d; }
@@ -140,6 +170,7 @@ void FFRecorder::initCoreComponents() {
 
   d->aFilterEncoderFrmQueue = new FFAFrameQueue();
   d->vFilterEncoderFrmQueue = new FFVFrameQueue();
+  d->syncQueue = new RecorderSyncQueue();
 
   d->aFilter = new FFAFilter();
   d->vFilter = new FFVFilter();
@@ -161,8 +192,11 @@ void FFRecorder::initCoreComponents() {
   d->aFilterThread->init(d->aDecoderFrmQueue[aDecoderType::A_MICROPHONE],
                          d->aDecoderFrmQueue[aDecoderType::A_AUDIO],
                          d->aFilter);
+  d->aFilter->initalize(d->aFilterEncoderFrmQueue,
+                        d->aDecoder[aDecoderType::A_AUDIO],
+                        d->aDecoder[aDecoderType::A_MICROPHONE]);
 
-  bool useSystemAudio = FFAudioSourceChangeEvent::useSystemAudio.load();
+  const bool useSystemAudio = true;
   if (useSystemAudio) {
     d->aFilterThread->openAudioSource(demuxerType::AUDIO);
     d->aFilterThread->closeAudioSource(demuxerType::MICROPHONE);
@@ -171,20 +205,12 @@ void FFRecorder::initCoreComponents() {
     d->aFilterThread->openAudioSource(demuxerType::MICROPHONE);
   }
 
-  bool useScreen = FFSourceChangeEvent::sourceChanged.load();
+  const bool useScreen = true;
   demuxerType initialSource =
       useScreen ? demuxerType::SCREEN : demuxerType::CAMERA;
 
   d->vFilterThread->init(d->vDecoderFrmQueue[initialSource], d->vFilter);
-
-  d->vFilter->init(d->vDecoderFrmQueue[initialSource],
-                   d->vDecoder[initialSource]);
-
-  m_threadPool = new FFThreadPool();
-  m_threadPool->init(4);
-
-  m_eventLoop = new FFEventLoop();
-  m_eventLoop->init(&FFEventQueue::getInstance(), m_threadPool);
+  d->vFilter->init(d->vFilterEncoderFrmQueue, d->vDecoder[initialSource]);
 }
 
 void FFRecorder::registerMetaTypes() {
@@ -198,13 +224,19 @@ FFRecorder::FFRecorder(QObject *parent) {
   avdevice_register_all();
   avformat_network_init();
   d = new FFRecorderPrivate();
+  m_scheduler = std::make_unique<CaptureScheduler>(*this);
 }
 
 FFRecorder::~FFRecorder() {
+  m_scheduler.reset();
   stopRecord();
-  delete m_threadPool;
-  delete m_eventLoop;
   delete d;
+}
+
+CaptureScheduler &FFRecorder::captureScheduler() { return *m_scheduler; }
+
+const CaptureScheduler &FFRecorder::captureScheduler() const {
+  return *m_scheduler;
 }
 
 FFVFilter *FFRecorder::getVFilter() { return d ? d->vFilter : nullptr; }
@@ -345,9 +377,9 @@ FFAFrameQueue *FFRecorder::getAFilterEncoderFrmQueue() {
   return d ? d->aFilterEncoderFrmQueue : nullptr;
 }
 
-FFThreadPool *FFRecorder::getThreadPool() { return m_threadPool; }
-
-FFEventLoop *FFRecorder::getEventLoop() { return m_eventLoop; }
+RecorderSyncQueue *FFRecorder::getSyncQueue() {
+  return d ? d->syncQueue : nullptr;
+}
 
 QString FFRecorder::captureTimeText() const { return m_captureTimeText; }
 

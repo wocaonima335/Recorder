@@ -7,6 +7,7 @@
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/avutil.h>
 }
 
 class FFAPacketQueue;
@@ -23,7 +24,7 @@ struct PendingFrame
 {
     std::vector<uint8_t> data[8];
     int samples = 0;
-    int64_t next_pts = 0;
+    int64_t next_pts = AV_NOPTS_VALUE;
 };
 
 class FFAEncoder
@@ -33,10 +34,13 @@ public:
     ~FFAEncoder();
 
     void init(FFAPacketQueue *pktQueue_);
+    void requestDrainStop();
+    void requestAbort();
     void close();
     void wakeAllThread();
 
     int encode(AVFrame *frame, int streamIndex, int64_t pts, AVRational timeBase);
+    void finish(int streamIndex);
 
     FFAEncoderPars *getEncoderPars();
     AVCodecContext *getCodecCtx();

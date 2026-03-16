@@ -1,0 +1,308 @@
+[
+    {
+        "moduleFiles": [
+            {
+                "entries": [
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 21,
+                        "durationMicroseconds": 665,
+                        "errorMessage": "Cannot access value for name recorder",
+                        "functionName": "onAccepted",
+                        "line": 14
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 23,
+                        "durationMicroseconds": 495,
+                        "errorMessage": "",
+                        "functionName": "fill",
+                        "line": 24
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 26,
+                        "durationMicroseconds": 213,
+                        "errorMessage": "",
+                        "functionName": "weight",
+                        "line": 32
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 28,
+                        "durationMicroseconds": 4247,
+                        "errorMessage": "",
+                        "functionName": "contentHeight",
+                        "line": 51
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 29,
+                        "durationMicroseconds": 1076,
+                        "errorMessage": "",
+                        "functionName": "boundsBehavior",
+                        "line": 52
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 24,
+                        "durationMicroseconds": 193,
+                        "errorMessage": "",
+                        "functionName": "width",
+                        "line": 56
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 32,
+                        "durationMicroseconds": 210,
+                        "errorMessage": "Cannot load property leftPadding from (component in D:/Qtprogram/bandicam/build_stopfix1312/qml/settingpage.qml)::parent with type QQuickItem.",
+                        "functionName": "x",
+                        "line": 74
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 32,
+                        "durationMicroseconds": 1841,
+                        "errorMessage": "",
+                        "functionName": "y",
+                        "line": 75
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 36,
+                        "durationMicroseconds": 134,
+                        "errorMessage": "Cannot load property checked from (component in D:/Qtprogram/bandicam/build_stopfix1312/qml/settingpage.qml)::parent with type QQuickItem.",
+                        "functionName": "color",
+                        "line": 77
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 43,
+                        "durationMicroseconds": 87,
+                        "errorMessage": "Cannot load property checked from (component in D:/Qtprogram/bandicam/build_stopfix1312/qml/settingpage.qml)::parent with type QQuickItem.",
+                        "functionName": "color",
+                        "line": 78
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 36,
+                        "durationMicroseconds": 115,
+                        "errorMessage": "Cannot load property checked from QQuickItem::parent with type QQuickItem.",
+                        "functionName": "x",
+                        "line": 82
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 32,
+                        "durationMicroseconds": 102,
+                        "errorMessage": "Cannot load property leftPadding from (component in D:/Qtprogram/bandicam/build_stopfix1312/qml/settingpage.qml)::parent with type QQuickItem.",
+                        "functionName": "x",
+                        "line": 112
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 32,
+                        "durationMicroseconds": 569,
+                        "errorMessage": "",
+                        "functionName": "y",
+                        "line": 113
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 36,
+                        "durationMicroseconds": 144,
+                        "errorMessage": "Cannot load property checked from (component in D:/Qtprogram/bandicam/build_stopfix1312/qml/settingpage.qml)::parent with type QQuickItem.",
+                        "functionName": "color",
+                        "line": 115
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 43,
+                        "durationMicroseconds": 141,
+                        "errorMessage": "Cannot load property checked from (component in D:/Qtprogram/bandicam/build_stopfix1312/qml/settingpage.qml)::parent with type QQuickItem.",
+                        "functionName": "color",
+                        "line": 116
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 36,
+                        "durationMicroseconds": 164,
+                        "errorMessage": "Cannot load property checked from QQuickItem::parent with type QQuickItem.",
+                        "functionName": "x",
+                        "line": 120
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 32,
+                        "durationMicroseconds": 0,
+                        "errorMessage": "Cannot resolve property type  for binding on model.",
+                        "functionName": "model",
+                        "line": 148
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 36,
+                        "durationMicroseconds": 102,
+                        "errorMessage": "Cannot load property down from (component in D:/Qtprogram/bandicam/build_stopfix1312/qml/settingpage.qml)::parent with type QQuickItem.",
+                        "functionName": "color",
+                        "line": 153
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 43,
+                        "durationMicroseconds": 1170,
+                        "errorMessage": "",
+                        "functionName": "color",
+                        "line": 154
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 43,
+                        "durationMicroseconds": 185,
+                        "errorMessage": "Cannot load property indicator from (component in D:/Qtprogram/bandicam/build_stopfix1312/qml/settingpage.qml)::parent with type QQuickItem.",
+                        "functionName": "rightPadding",
+                        "line": 159
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 35,
+                        "durationMicroseconds": 91,
+                        "errorMessage": "Cannot load property displayText from (component in D:/Qtprogram/bandicam/build_stopfix1312/qml/settingpage.qml)::parent with type QQuickItem.",
+                        "functionName": "text",
+                        "line": 160
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 35,
+                        "durationMicroseconds": 67,
+                        "errorMessage": "Cannot load property font from (component in D:/Qtprogram/bandicam/build_stopfix1312/qml/settingpage.qml)::parent with type QQuickItem.",
+                        "functionName": "font",
+                        "line": 161
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 48,
+                        "durationMicroseconds": 183,
+                        "errorMessage": "",
+                        "functionName": "verticalAlignment",
+                        "line": 163
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 36,
+                        "durationMicroseconds": 121,
+                        "errorMessage": "",
+                        "functionName": "elide",
+                        "line": 164
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 39,
+                        "durationMicroseconds": 0,
+                        "errorMessage": "Cannot resolve property type  for binding on text.",
+                        "functionName": "text",
+                        "line": 204
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 52,
+                        "durationMicroseconds": 0,
+                        "errorMessage": "Cannot resolve property type  for binding on verticalAlignment.",
+                        "functionName": "verticalAlignment",
+                        "line": 208
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 52,
+                        "durationMicroseconds": 0,
+                        "errorMessage": "Cannot resolve property type  for binding on onEditingFinished.",
+                        "functionName": "onEditingFinished",
+                        "line": 210
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 51,
+                        "durationMicroseconds": 68,
+                        "errorMessage": "Cannot retrieve a non-object type by ID: pathField",
+                        "functionName": "color",
+                        "line": 213
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 44,
+                        "durationMicroseconds": 0,
+                        "errorMessage": "Cannot resolve property type  for binding on onClicked.",
+                        "functionName": "onClicked",
+                        "line": 233
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 44,
+                        "durationMicroseconds": 141,
+                        "errorMessage": "Cannot load property down from (component in D:/Qtprogram/bandicam/build_stopfix1312/qml/settingpage.qml)::parent with type QQuickItem.",
+                        "functionName": "color",
+                        "line": 223
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 43,
+                        "durationMicroseconds": 113,
+                        "errorMessage": "Cannot load property text from (component in D:/Qtprogram/bandicam/build_stopfix1312/qml/settingpage.qml)::parent with type QQuickItem.",
+                        "functionName": "text",
+                        "line": 228
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 58,
+                        "durationMicroseconds": 297,
+                        "errorMessage": "",
+                        "functionName": "horizontalAlignment",
+                        "line": 230
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 56,
+                        "durationMicroseconds": 153,
+                        "errorMessage": "",
+                        "functionName": "verticalAlignment",
+                        "line": 231
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 35,
+                        "durationMicroseconds": 0,
+                        "errorMessage": "Cannot resolve property type  for binding on text.",
+                        "functionName": "text",
+                        "line": 249
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 48,
+                        "durationMicroseconds": 0,
+                        "errorMessage": "Cannot resolve property type  for binding on verticalAlignment.",
+                        "functionName": "verticalAlignment",
+                        "line": 253
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 48,
+                        "durationMicroseconds": 0,
+                        "errorMessage": "Cannot resolve property type  for binding on onEditingFinished.",
+                        "functionName": "onEditingFinished",
+                        "line": 255
+                    },
+                    {
+                        "codegenSuccessfull": false,
+                        "column": 47,
+                        "durationMicroseconds": 168,
+                        "errorMessage": "Cannot retrieve a non-object type by ID: fileField",
+                        "functionName": "color",
+                        "line": 258
+                    }
+                ],
+                "filepath": "D:/Qtprogram/bandicam/build_stopfix1312/qml/settingpage.qml"
+            }
+        ],
+        "moduleId": "bandicam(qml_module)"
+    }
+]

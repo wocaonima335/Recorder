@@ -37,6 +37,8 @@ public:
     int getTotalSec();
 
     void wakeAllThreads();
+    void requestDrainStop();
+    void requestAbort();
     void stop();
     void enqueueNull();
     void flushQueue();

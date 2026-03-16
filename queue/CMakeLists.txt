@@ -1,11 +1,11 @@
 qt_add_library(queue_module STATIC
+    recordersyncqueue.h
+    recordersyncqueue.cpp
     ffvpacketqueue.h
     ffapacketqueue.h
     ffvpacketqueue.cpp
     ffvframequeue.h
     ffaframequeue.h
-    ffeventqueue.h
-    ffeventqueue.cpp
     ffpacket.h
     ffapacketqueue.cpp
     ffaframequeue.cpp
@@ -16,7 +16,6 @@ qt_add_library(queue_module STATIC
 target_link_libraries(queue_module 
 PRIVATE
     Qt6::Core
-    event_module
      ${FFMPEG_LIBRARIES}
 )
 

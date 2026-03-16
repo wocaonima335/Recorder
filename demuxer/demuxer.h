@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QString>
+#include <atomic>
 #include <mutex>
 
 using namespace std;
@@ -12,6 +13,7 @@ extern "C" {
 #include <libavdevice/avdevice.h>
 #include <libavformat/avformat.h>
 #include <libavutil/avutil.h>
+#include <libavutil/pixdesc.h>
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 }
@@ -31,10 +33,16 @@ public:
               string const &format_,
               FFAPacketQueue *aPktQueue_,
               FFVPacketQueue *vPktQueue_,
-              int type);
+              int type,
+              bool openNow = true);
     int demux();
     AVStream *getAStream();
     AVStream *getVStream();
+    bool isOpen();
+    bool openOnCurrentThread();
+    bool reopenOnCurrentThread();
+    void requestDrainStop();
+    void requestAbort();
     void wakeAllThread();
     void close();
     void initDemuxer();
@@ -64,7 +72,8 @@ private:
     bool offsetFlag = false;
 
     std::mutex mutex;
-    bool stopFlag = false;
+    std::atomic<bool> stopFlag{false};
+    std::atomic<bool> drainRequested{false};
 };
 
 #endif // DEMUXER_H

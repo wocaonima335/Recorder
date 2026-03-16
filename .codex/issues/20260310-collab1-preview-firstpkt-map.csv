@@ -1,0 +1,3 @@
+﻿id,task,owner,write_scope,read_scope,depends_on,verify,status,notes,evidence
+collab2-1,梳理预览链路并定位首帧进入预览的具体调用链,agent_preview,NONE,"event/;decoder/;filter/;thread/;opengl/;recorder/;qml/",,rg/阅读代码,doing,重点找 open source 事件与 decoder->filter->encoder->preview 传递,
+collab2-2,梳理首帧包来源与 muxer 写入前置条件（音频/视频首包依赖）,agent_mux,NONE,"event/;decoder/;filter/;thread/;muxer/;recorder/;queue/",,rg/阅读代码,doing,重点找 muxerthread 首包等待逻辑与包入队路径,

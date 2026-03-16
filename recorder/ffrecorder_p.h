@@ -14,6 +14,7 @@
 
 #include "queue/ffaframequeue.h"
 #include "queue/ffapacketqueue.h"
+#include "queue/recordersyncqueue.h"
 #include "queue/ffvframequeue.h"
 #include "queue/ffvpacketqueue.h"
 
@@ -103,6 +104,9 @@ namespace FFRecordURLS
 
         // 音频filter编码Frame队列
         FFAFrameQueue *aFilterEncoderFrmQueue;
+
+        // A/V 同步模块
+        RecorderSyncQueue *syncQueue;
 
         // 音频解复用器
         Demuxer *aDemuxer[FFRecordContextType::A_DEMUXER_SIZE];

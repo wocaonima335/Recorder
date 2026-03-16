@@ -157,6 +157,7 @@ preinstall/fast:
 
 # clear depends
 depend:
+	cd /d D:\Qtprogram\bandicam\build && $(CMAKE_COMMAND) -P D:\Qtprogram\bandicam\build\CMakeFiles\VerifyGlobs.cmake
 	cd /d D:\Qtprogram\bandicam\build && $(CMAKE_COMMAND) -S$(CMAKE_SOURCE_DIR) -B$(CMAKE_BINARY_DIR) --check-build-system CMakeFiles\Makefile.cmake 1
 .PHONY : depend
 
@@ -226,78 +227,6 @@ event_module_autogen/mocs_compilation.cpp.s:
 	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/event_module_autogen/mocs_compilation.cpp.s
 .PHONY : event_module_autogen/mocs_compilation.cpp.s
 
-eventfactory.obj: eventfactory.cpp.obj
-.PHONY : eventfactory.obj
-
-# target to build an object file
-eventfactory.cpp.obj:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/eventfactory.cpp.obj
-.PHONY : eventfactory.cpp.obj
-
-eventfactory.i: eventfactory.cpp.i
-.PHONY : eventfactory.i
-
-# target to preprocess a source file
-eventfactory.cpp.i:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/eventfactory.cpp.i
-.PHONY : eventfactory.cpp.i
-
-eventfactory.s: eventfactory.cpp.s
-.PHONY : eventfactory.s
-
-# target to generate assembly for a file
-eventfactory.cpp.s:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/eventfactory.cpp.s
-.PHONY : eventfactory.cpp.s
-
-eventfactorymanager.obj: eventfactorymanager.cpp.obj
-.PHONY : eventfactorymanager.obj
-
-# target to build an object file
-eventfactorymanager.cpp.obj:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/eventfactorymanager.cpp.obj
-.PHONY : eventfactorymanager.cpp.obj
-
-eventfactorymanager.i: eventfactorymanager.cpp.i
-.PHONY : eventfactorymanager.i
-
-# target to preprocess a source file
-eventfactorymanager.cpp.i:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/eventfactorymanager.cpp.i
-.PHONY : eventfactorymanager.cpp.i
-
-eventfactorymanager.s: eventfactorymanager.cpp.s
-.PHONY : eventfactorymanager.s
-
-# target to generate assembly for a file
-eventfactorymanager.cpp.s:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/eventfactorymanager.cpp.s
-.PHONY : eventfactorymanager.cpp.s
-
-ffaudiosourcechangeevent.obj: ffaudiosourcechangeevent.cpp.obj
-.PHONY : ffaudiosourcechangeevent.obj
-
-# target to build an object file
-ffaudiosourcechangeevent.cpp.obj:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/ffaudiosourcechangeevent.cpp.obj
-.PHONY : ffaudiosourcechangeevent.cpp.obj
-
-ffaudiosourcechangeevent.i: ffaudiosourcechangeevent.cpp.i
-.PHONY : ffaudiosourcechangeevent.i
-
-# target to preprocess a source file
-ffaudiosourcechangeevent.cpp.i:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/ffaudiosourcechangeevent.cpp.i
-.PHONY : ffaudiosourcechangeevent.cpp.i
-
-ffaudiosourcechangeevent.s: ffaudiosourcechangeevent.cpp.s
-.PHONY : ffaudiosourcechangeevent.s
-
-# target to generate assembly for a file
-ffaudiosourcechangeevent.cpp.s:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/ffaudiosourcechangeevent.cpp.s
-.PHONY : ffaudiosourcechangeevent.cpp.s
-
 ffclosesourceevent.obj: ffclosesourceevent.cpp.obj
 .PHONY : ffclosesourceevent.obj
 
@@ -346,30 +275,6 @@ ffevent.cpp.s:
 	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/ffevent.cpp.s
 .PHONY : ffevent.cpp.s
 
-ffeventloop.obj: ffeventloop.cpp.obj
-.PHONY : ffeventloop.obj
-
-# target to build an object file
-ffeventloop.cpp.obj:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/ffeventloop.cpp.obj
-.PHONY : ffeventloop.cpp.obj
-
-ffeventloop.i: ffeventloop.cpp.i
-.PHONY : ffeventloop.i
-
-# target to preprocess a source file
-ffeventloop.cpp.i:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/ffeventloop.cpp.i
-.PHONY : ffeventloop.cpp.i
-
-ffeventloop.s: ffeventloop.cpp.s
-.PHONY : ffeventloop.s
-
-# target to generate assembly for a file
-ffeventloop.cpp.s:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/ffeventloop.cpp.s
-.PHONY : ffeventloop.cpp.s
-
 ffopensourceevent.obj: ffopensourceevent.cpp.obj
 .PHONY : ffopensourceevent.obj
 
@@ -393,30 +298,6 @@ ffopensourceevent.s: ffopensourceevent.cpp.s
 ffopensourceevent.cpp.s:
 	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/ffopensourceevent.cpp.s
 .PHONY : ffopensourceevent.cpp.s
-
-ffpauseevent.obj: ffpauseevent.cpp.obj
-.PHONY : ffpauseevent.obj
-
-# target to build an object file
-ffpauseevent.cpp.obj:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/ffpauseevent.cpp.obj
-.PHONY : ffpauseevent.cpp.obj
-
-ffpauseevent.i: ffpauseevent.cpp.i
-.PHONY : ffpauseevent.i
-
-# target to preprocess a source file
-ffpauseevent.cpp.i:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/ffpauseevent.cpp.i
-.PHONY : ffpauseevent.cpp.i
-
-ffpauseevent.s: ffpauseevent.cpp.s
-.PHONY : ffpauseevent.s
-
-# target to generate assembly for a file
-ffpauseevent.cpp.s:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/ffpauseevent.cpp.s
-.PHONY : ffpauseevent.cpp.s
 
 ffprocessevent.obj: ffprocessevent.cpp.obj
 .PHONY : ffprocessevent.obj
@@ -442,30 +323,6 @@ ffprocessevent.cpp.s:
 	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/ffprocessevent.cpp.s
 .PHONY : ffprocessevent.cpp.s
 
-ffsourcechangeevent.obj: ffsourcechangeevent.cpp.obj
-.PHONY : ffsourcechangeevent.obj
-
-# target to build an object file
-ffsourcechangeevent.cpp.obj:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/ffsourcechangeevent.cpp.obj
-.PHONY : ffsourcechangeevent.cpp.obj
-
-ffsourcechangeevent.i: ffsourcechangeevent.cpp.i
-.PHONY : ffsourcechangeevent.i
-
-# target to preprocess a source file
-ffsourcechangeevent.cpp.i:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/ffsourcechangeevent.cpp.i
-.PHONY : ffsourcechangeevent.cpp.i
-
-ffsourcechangeevent.s: ffsourcechangeevent.cpp.s
-.PHONY : ffsourcechangeevent.s
-
-# target to generate assembly for a file
-ffsourcechangeevent.cpp.s:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f event\CMakeFiles\event_module.dir\build.make event/CMakeFiles/event_module.dir/ffsourcechangeevent.cpp.s
-.PHONY : ffsourcechangeevent.cpp.s
-
 # Help Target
 help:
 	@echo The following are some of the valid targets for this Makefile:
@@ -484,36 +341,18 @@ help:
 	@echo ... event_module_autogen/mocs_compilation.obj
 	@echo ... event_module_autogen/mocs_compilation.i
 	@echo ... event_module_autogen/mocs_compilation.s
-	@echo ... eventfactory.obj
-	@echo ... eventfactory.i
-	@echo ... eventfactory.s
-	@echo ... eventfactorymanager.obj
-	@echo ... eventfactorymanager.i
-	@echo ... eventfactorymanager.s
-	@echo ... ffaudiosourcechangeevent.obj
-	@echo ... ffaudiosourcechangeevent.i
-	@echo ... ffaudiosourcechangeevent.s
 	@echo ... ffclosesourceevent.obj
 	@echo ... ffclosesourceevent.i
 	@echo ... ffclosesourceevent.s
 	@echo ... ffevent.obj
 	@echo ... ffevent.i
 	@echo ... ffevent.s
-	@echo ... ffeventloop.obj
-	@echo ... ffeventloop.i
-	@echo ... ffeventloop.s
 	@echo ... ffopensourceevent.obj
 	@echo ... ffopensourceevent.i
 	@echo ... ffopensourceevent.s
-	@echo ... ffpauseevent.obj
-	@echo ... ffpauseevent.i
-	@echo ... ffpauseevent.s
 	@echo ... ffprocessevent.obj
 	@echo ... ffprocessevent.i
 	@echo ... ffprocessevent.s
-	@echo ... ffsourcechangeevent.obj
-	@echo ... ffsourcechangeevent.i
-	@echo ... ffsourcechangeevent.s
 .PHONY : help
 
 
@@ -525,6 +364,7 @@ help:
 # No rule that depends on this can have commands that come from listfiles
 # because they might be regenerated.
 cmake_check_build_system:
+	cd /d D:\Qtprogram\bandicam\build && $(CMAKE_COMMAND) -P D:\Qtprogram\bandicam\build\CMakeFiles\VerifyGlobs.cmake
 	cd /d D:\Qtprogram\bandicam\build && $(CMAKE_COMMAND) -S$(CMAKE_SOURCE_DIR) -B$(CMAKE_BINARY_DIR) --check-build-system CMakeFiles\Makefile.cmake 0
 .PHONY : cmake_check_build_system
 

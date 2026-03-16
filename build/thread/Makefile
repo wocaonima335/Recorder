@@ -157,6 +157,7 @@ preinstall/fast:
 
 # clear depends
 depend:
+	cd /d D:\Qtprogram\bandicam\build && $(CMAKE_COMMAND) -P D:\Qtprogram\bandicam\build\CMakeFiles\VerifyGlobs.cmake
 	cd /d D:\Qtprogram\bandicam\build && $(CMAKE_COMMAND) -S$(CMAKE_SOURCE_DIR) -B$(CMAKE_BINARY_DIR) --check-build-system CMakeFiles\Makefile.cmake 1
 .PHONY : depend
 
@@ -346,30 +347,6 @@ ffthread.cpp.s:
 	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f thread\CMakeFiles\thread_module.dir\build.make thread/CMakeFiles/thread_module.dir/ffthread.cpp.s
 .PHONY : ffthread.cpp.s
 
-ffthreadpool.obj: ffthreadpool.cpp.obj
-.PHONY : ffthreadpool.obj
-
-# target to build an object file
-ffthreadpool.cpp.obj:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f thread\CMakeFiles\thread_module.dir\build.make thread/CMakeFiles/thread_module.dir/ffthreadpool.cpp.obj
-.PHONY : ffthreadpool.cpp.obj
-
-ffthreadpool.i: ffthreadpool.cpp.i
-.PHONY : ffthreadpool.i
-
-# target to preprocess a source file
-ffthreadpool.cpp.i:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f thread\CMakeFiles\thread_module.dir\build.make thread/CMakeFiles/thread_module.dir/ffthreadpool.cpp.i
-.PHONY : ffthreadpool.cpp.i
-
-ffthreadpool.s: ffthreadpool.cpp.s
-.PHONY : ffthreadpool.s
-
-# target to generate assembly for a file
-ffthreadpool.cpp.s:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f thread\CMakeFiles\thread_module.dir\build.make thread/CMakeFiles/thread_module.dir/ffthreadpool.cpp.s
-.PHONY : ffthreadpool.cpp.s
-
 ffvdecoderthread.obj: ffvdecoderthread.cpp.obj
 .PHONY : ffvdecoderthread.obj
 
@@ -499,9 +476,6 @@ help:
 	@echo ... ffthread.obj
 	@echo ... ffthread.i
 	@echo ... ffthread.s
-	@echo ... ffthreadpool.obj
-	@echo ... ffthreadpool.i
-	@echo ... ffthreadpool.s
 	@echo ... ffvdecoderthread.obj
 	@echo ... ffvdecoderthread.i
 	@echo ... ffvdecoderthread.s
@@ -525,6 +499,7 @@ help:
 # No rule that depends on this can have commands that come from listfiles
 # because they might be regenerated.
 cmake_check_build_system:
+	cd /d D:\Qtprogram\bandicam\build && $(CMAKE_COMMAND) -P D:\Qtprogram\bandicam\build\CMakeFiles\VerifyGlobs.cmake
 	cd /d D:\Qtprogram\bandicam\build && $(CMAKE_COMMAND) -S$(CMAKE_SOURCE_DIR) -B$(CMAKE_BINARY_DIR) --check-build-system CMakeFiles\Makefile.cmake 0
 .PHONY : cmake_check_build_system
 

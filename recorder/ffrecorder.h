@@ -3,14 +3,17 @@
 
 #include "ffrecorder_p.h"
 
-#include "event/ffeventloop.h"
-#include "thread/ffthreadpool.h"
-
 #include <QObject>
 #include <atomic>
+#include <cstdint>
+#include <memory>
 #include <mutex>
 
 using namespace FFRecordContextType;
+
+class CaptureScheduler;
+struct CaptureConfig;
+class RecorderSyncQueue;
 
 class FFRecorder : public QObject {
   Q_OBJECT;
@@ -32,8 +35,11 @@ public:
   FFRecorder(const FFRecorder &) = delete;
   FFRecorder &operator=(const FFRecorder &) = delete;
   void initialize();
-  void startRecord();
+  void startRecord(const CaptureConfig &config);
   void stopRecord();
+  void applyPauseState(bool paused, int64_t tsUs);
+  CaptureScheduler &captureScheduler();
+  const CaptureScheduler &captureScheduler() const;
 
   class FFRecorderPrivate *getContext();
 
@@ -71,9 +77,7 @@ public:
 
   FFVFrameQueue *getVFilterEncoderFrmQueue();
   FFAFrameQueue *getAFilterEncoderFrmQueue();
-
-  FFThreadPool *getThreadPool();
-  FFEventLoop *getEventLoop();
+  RecorderSyncQueue *getSyncQueue();
 
   QString captureTimeText() const;
   bool isRecording() const {
@@ -112,9 +116,7 @@ private:
   FFRecorderPrivate *d = nullptr;
   static FFRecorder *m_instance;
   static std::mutex m_mutex;
-
-  FFThreadPool *m_threadPool = nullptr;
-  FFEventLoop *m_eventLoop = nullptr;
+  std::unique_ptr<CaptureScheduler> m_scheduler;
 
   std::atomic<bool> m_isRecording{false};
   std::atomic<bool> m_initialized{false};

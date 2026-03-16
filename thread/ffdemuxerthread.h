@@ -18,6 +18,10 @@ public:
     virtual ~FFDemuxerThread() override;
 
     void init(Demuxer *demuxer_);
+    bool prepareOpenAndWait(int timeoutMs = 5000);
+    void resumePreparedDemux();
+    void requestDrainStop();
+    void requestAbort();
     void wakeAllThread();
 
     void close();
@@ -33,6 +37,11 @@ private:
     std::condition_variable cond;
     std::mutex mutex;
     std::atomic<bool> stopFlag;
+    bool prepareOpenRequested = false;
+    bool prepareOpenReady = false;
+    bool prepareOpenSuccess = false;
+    bool waitForResume = false;
+    bool resumeRequested = false;
 };
 
 #endif // FFDEMUXERTHREAD_H

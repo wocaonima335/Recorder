@@ -1,0 +1,5 @@
+set pagination off
+attach 19660
+thread apply all bt
+detach
+quit

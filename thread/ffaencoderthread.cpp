@@ -3,6 +3,7 @@
 #include "encoder/ffaencoder.h"
 #include "muxer/ffmuxer.h"
 #include "queue/ffaframequeue.h"
+#include "queue/recordersyncqueue.h"
 
 #include <QDebug>
 #include <algorithm>
@@ -14,12 +15,14 @@ FFAEncoderThread::~FFAEncoderThread() {}
 void FFAEncoderThread::init(FFAFilter *aFilter_,
                             FFAEncoder *aEncoder_,
                             FFMuxer *muxer_,
-                            FFAFrameQueue *frmQueue_)
+                            FFAFrameQueue *frmQueue_,
+                            RecorderSyncQueue *syncQueue_)
 {
     aEncoder = aEncoder_;
     muxer = muxer_;
     frmQueue = frmQueue_;
     aFilter = aFilter_;
+    syncQueue = syncQueue_;
 }
 
 void FFAEncoderThread::close()
@@ -27,16 +30,34 @@ void FFAEncoderThread::close()
     if (aEncoder)
         aEncoder->close();
     streamIndex = -1;
-    last_apts = 0;
+    last_apts = AV_NOPTS_VALUE;
+    next_apts = AV_NOPTS_VALUE;
+    paused.store(false, std::memory_order_release);
+    pause_start_us = 0;
+    pause_accum_us = 0;
 }
 
 void FFAEncoderThread::wakeAllThread()
 {
+    requestAbort();
+}
+
+void FFAEncoderThread::requestDrainStop()
+{
+    qDebug() << "[AEncThread] requestDrainStop";
+    if (aEncoder) {
+        aEncoder->requestDrainStop();
+    }
+}
+
+void FFAEncoderThread::requestAbort()
+{
+    m_stop.store(true, std::memory_order_release);
     if (frmQueue) {
-        frmQueue->wakeAllThread();
+        frmQueue->close(MediaQueueCloseReason::RequestedStop);
     }
     if (aEncoder) {
-        aEncoder->wakeAllThread();
+        aEncoder->requestAbort();
     }
 }
 
@@ -49,29 +70,43 @@ void FFAEncoderThread::onPauseChanged(bool pauseFlag, int64_t ts_us)
         if (paused.load(std::memory_order_relaxed)) {
             return;
         }
-        pause_start_us = now;
         paused.store(true, std::memory_order_release);
         pause_cv.notify_all();
+        pause_start_us = now;
         qDebug() << "[AEncThread] paused at" << pause_start_us << "us";
     } else {
         if (!paused.load(std::memory_order_relaxed)) {
             return;
         }
-        pause_accum_us += (now - pause_start_us);
         paused.store(false, std::memory_order_release);
-        first_after_resume = true;
         pause_cv.notify_all();
-        qDebug() << "[AEncThread] resumed at" << now << "us, total_pause=" << pause_accum_us << "us";
+        qDebug() << "[AEncThread] resumed at" << now << "us";
     }
 }
 
 void FFAEncoderThread::run()
 {
-    static constexpr AVRational SRC_TB = {1, AV_TIME_BASE};
-
     while (!m_stop) {
-        AVFrame *frame = frmQueue->dequeue();
-        if (!frame) {
+        auto received = frmQueue->receive();
+        if (received.result == MediaQueueResult::Eof) {
+            if (syncQueue) {
+                syncQueue->finishAudio();
+                drainReadyAudioFrames();
+            }
+            if (aEncoder) {
+                qDebug() << "[AEncThread] frame queue finished, draining encoder";
+                aEncoder->finish(streamIndex);
+            }
+            break;
+        }
+        if (received.result != MediaQueueResult::Ok || received.item == nullptr) {
+            qDebug() << "[AEncThread] receive exit result="
+                     << mediaQueueResultName(received.result);
+            break;
+        }
+        AVFrame *frame = received.item;
+        if (AVFrameTraits::isNull(frame)) {
+            AVFrameTraits::release(frame);
             break;
         }
 
@@ -84,29 +119,25 @@ void FFAEncoderThread::run()
             continue;
         }
 
-        int64_t pause_accum_snapshot;
-        bool need_reset;
-        {
-            std::lock_guard<std::mutex> lk(pause_mutex);
-            pause_accum_snapshot = pause_accum_us;
-            need_reset = first_after_resume;
-            first_after_resume = false;
+        if (syncQueue) {
+            const auto pushResult = syncQueue->pushAudioFrame(frame);
+            AVFrameTraits::release(frame);
+            if (pushResult == MediaQueueResult::Error) {
+                qWarning() << "[AEncThread] sync queue push audio failed";
+                break;
+            }
+            drainReadyAudioFrames();
+            continue;
         }
 
-        int64_t now_us = av_gettime_relative();
-        int64_t wall_us = now_us - start_time_us - pause_accum_snapshot;
-        int64_t apts = av_rescale_q(wall_us, SRC_TB, audioTimeBase);
-
-        apts = std::max(apts, last_apts);
-        last_apts = apts + 1;
-
-        if (need_reset) {
-            aEncoder->resetPending(apts);
-            aEncoder->flush();
-            qDebug() << "[AEncThread] resetPending+flush on resume: base_pts=" << apts
-                     << "tb=" << audioTimeBase.num << "/" << audioTimeBase.den;
+        int64_t apts = next_apts == AV_NOPTS_VALUE ? 0 : next_apts;
+        AVRational sampleTimeBase{1, frame->sample_rate > 0 ? frame->sample_rate : 1};
+        int64_t step = av_rescale_q(frame->nb_samples, sampleTimeBase, audioTimeBase);
+        if (step <= 0) {
+            step = std::max<int64_t>(1, frame->nb_samples);
         }
-
+        last_apts = apts;
+        next_apts = apts + step;
         aEncoder->encode(frame, streamIndex, apts, audioTimeBase);
         AVFrameTraits::release(frame);
     }
@@ -129,5 +160,39 @@ void FFAEncoderThread::initEncoder(AVFrame *frame)
     } else {
         qDebug() << "[AEncThread] initialized: streamIndex=" << streamIndex
                  << "timeBase=" << audioTimeBase.num << "/" << audioTimeBase.den;
+    }
+
+    if (syncQueue && aEncoder && aEncoder->getCodecCtx()) {
+        syncQueue->configureAudio(aEncoder->getCodecCtx()->sample_fmt,
+                                  aEncoder->getCodecCtx()->sample_rate,
+                                  aEncoder->getCodecCtx()->ch_layout,
+                                  std::max(1, aEncoder->getCodecCtx()->frame_size),
+                                  audioTimeBase);
+    }
+}
+
+void FFAEncoderThread::drainReadyAudioFrames()
+{
+    if (!syncQueue || !aEncoder || streamIndex < 0) {
+        return;
+    }
+
+    while (true) {
+        auto ready = syncQueue->takeReadyAudioFrame();
+        if (ready.result == MediaQueueResult::Again
+            || ready.result == MediaQueueResult::Eof) {
+            return;
+        }
+        if (ready.result != MediaQueueResult::Ok || ready.item == nullptr) {
+            qWarning() << "[AEncThread] sync queue receive exit result="
+                       << mediaQueueResultName(ready.result);
+            return;
+        }
+
+        AVFrame *readyFrame = ready.item;
+        last_apts = readyFrame->pts;
+        next_apts = readyFrame->pts + readyFrame->nb_samples;
+        aEncoder->encode(readyFrame, streamIndex, readyFrame->pts, audioTimeBase);
+        AVFrameTraits::release(readyFrame);
     }
 }

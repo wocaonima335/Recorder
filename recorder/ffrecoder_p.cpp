@@ -30,6 +30,7 @@ FFRecorderPrivate::FFRecorderPrivate()
     aEncoderPktQueue = nullptr;
     vFilterEncoderFrmQueue = nullptr;
     aFilterEncoderFrmQueue = nullptr;
+    syncQueue = nullptr;
 
     muxer = nullptr;
     muxerThread = nullptr;
@@ -90,5 +91,6 @@ FFRecorderPrivate::~FFRecorderPrivate()
     delete aEncoderPktQueue;
     delete vFilterEncoderFrmQueue;
     delete aFilterEncoderFrmQueue;
+    delete syncQueue;
     delete audioSampler;
 }

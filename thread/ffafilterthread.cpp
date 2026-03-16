@@ -4,6 +4,7 @@
 #include "queue/ffaframequeue.h"
 #include "recorder/ffrecorder.h"
 
+#include <QDebug>
 #include <iostream>
 
 using namespace FFRecordContextType;
@@ -64,6 +65,10 @@ void FFAFilterThread::startEncoder()
 {
     cond.notify_all();
     encoderFlag.store(true, std::memory_order_seq_cst);
+    forwardedFrameCount.store(0, std::memory_order_release);
+    droppedFrameCount.store(0, std::memory_order_release);
+    muteFrameCount.store(0, std::memory_order_release);
+    qDebug() << "[FFAFilterThread] encoder enabled";
 }
 
 void FFAFilterThread::stopEncoder()
@@ -73,6 +78,10 @@ void FFAFilterThread::stopEncoder()
     pauseFlag.store(false);
     pauseTime = 0;
     lastPauseTime = 0;
+    qDebug() << "[FFAFilterThread] encoder disabled, forwarded="
+             << forwardedFrameCount.load(std::memory_order_acquire)
+             << "dropped=" << droppedFrameCount.load(std::memory_order_acquire)
+             << "mute=" << muteFrameCount.load(std::memory_order_acquire);
 }
 
 void FFAFilterThread::pauseEncoder()
@@ -85,6 +94,31 @@ void FFAFilterThread::pauseEncoder()
         pauseFlag.store(true);
         lastPauseTime = av_gettime_relative();
     }
+}
+
+void FFAFilterThread::onPauseChanged(bool pausedFlag, int64_t ts_us)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    const int64_t now = ts_us > 0 ? ts_us : av_gettime_relative();
+    if (pausedFlag) {
+        if (pauseFlag.load(std::memory_order_acquire)) {
+            return;
+        }
+        pauseFlag.store(true, std::memory_order_release);
+        lastPauseTime.store(now, std::memory_order_release);
+        qDebug() << "[FFAFilterThread] paused at" << now;
+    } else {
+        if (!pauseFlag.load(std::memory_order_acquire)) {
+            return;
+        }
+        pauseTime.store(pauseTime.load(std::memory_order_acquire)
+                            + (now - lastPauseTime.load(std::memory_order_acquire)),
+                        std::memory_order_release);
+        pauseFlag.store(false, std::memory_order_release);
+        qDebug() << "[FFAFilterThread] resumed at" << now
+                 << "total_pause=" << pauseTime.load(std::memory_order_acquire);
+    }
+    cond.notify_all();
 }
 
 void FFAFilterThread::setAudioVolume(double value)
@@ -117,11 +151,12 @@ bool FFAFilterThread::peekStart()
 void FFAFilterThread::wakeAllThread()
 {
     if (sysFrmQueue) {
-        sysFrmQueue->wakeAllThread();
+        sysFrmQueue->close(MediaQueueCloseReason::RequestedStop);
     }
-    if (sysFrmQueue) {
-        sysFrmQueue->wakeAllThread();
+    if (micFrmQueue) {
+        micFrmQueue->close(MediaQueueCloseReason::RequestedStop);
     }
+    cond.notify_all();
 }
 
 void FFAFilterThread::run()
@@ -141,26 +176,78 @@ void FFAFilterThread::run()
         int64_t start = av_gettime_relative() * 10;
 
         if (audioActive) {
-            sysFrame = sysFrmQueue->dequeue();
+            auto received = sysFrmQueue->receive();
+            if (received.result == MediaQueueResult::Eof) {
+                if (filter) {
+                    qDebug() << "[FFAFilterThread] system queue finished, forwarding finish";
+                    filter->sendFinish();
+                }
+                break;
+            }
+            if (received.result != MediaQueueResult::Ok || received.item == nullptr) {
+                qDebug() << "[FFAFilterThread] system receive exit result="
+                         << mediaQueueResultName(received.result);
+                break;
+            }
+            sysFrame = received.item;
             if (encoderActive && !pauseActive) {
                 filter->processSingleAudioFrame(sysFrame,
                                                 start,
                                                 pauseTime,
                                                 AudioSourceType::AUDIO_SOURCE_SYSTEM);
+                const auto forwarded =
+                    forwardedFrameCount.fetch_add(1, std::memory_order_acq_rel) + 1;
+                if (forwarded == 1 || forwarded % 30 == 0) {
+                    qDebug() << "[FFAFilterThread] forwarded system frame count="
+                             << forwarded;
+                }
             } else {
+                const auto dropped =
+                    droppedFrameCount.fetch_add(1, std::memory_order_acq_rel) + 1;
+                if (dropped == 1 || dropped % 30 == 0) {
+                    qDebug() << "[FFAFilterThread] dropped system frame count="
+                             << dropped << "encoder=" << encoderActive
+                             << "pause=" << pauseActive;
+                }
                 if (sysFrame) {
                     av_frame_unref(sysFrame);
                     av_frame_free(&sysFrame);
                 }
             }
         } else if (microphoneActive) {
-            micFrame = micFrmQueue->dequeue();
+            auto received = micFrmQueue->receive();
+            if (received.result == MediaQueueResult::Eof) {
+                if (filter) {
+                    qDebug() << "[FFAFilterThread] microphone queue finished, forwarding finish";
+                    filter->sendFinish();
+                }
+                break;
+            }
+            if (received.result != MediaQueueResult::Ok || received.item == nullptr) {
+                qDebug() << "[FFAFilterThread] microphone receive exit result="
+                         << mediaQueueResultName(received.result);
+                break;
+            }
+            micFrame = received.item;
             if (encoderActive && !pauseActive) {
                 filter->processSingleAudioFrame(micFrame,
                                                 start,
                                                 pauseTime,
                                                 AudioSourceType::AUDIO_SOURCE_MICROPHONE);
+                const auto forwarded =
+                    forwardedFrameCount.fetch_add(1, std::memory_order_acq_rel) + 1;
+                if (forwarded == 1 || forwarded % 30 == 0) {
+                    qDebug() << "[FFAFilterThread] forwarded microphone frame count="
+                             << forwarded;
+                }
             } else {
+                const auto dropped =
+                    droppedFrameCount.fetch_add(1, std::memory_order_acq_rel) + 1;
+                if (dropped == 1 || dropped % 30 == 0) {
+                    qDebug() << "[FFAFilterThread] dropped microphone frame count="
+                             << dropped << "encoder=" << encoderActive
+                             << "pause=" << pauseActive;
+                }
                 if (micFrame) {
                     av_frame_unref(micFrame);
                     av_frame_free(&micFrame);
@@ -170,6 +257,12 @@ void FFAFilterThread::run()
             if (encoderActive && !pauseActive) {
                 AVFrame *muteFrame = generateMuteFrame();
                 filter->forwardAudioFrame(muteFrame, start, pauseTime);
+                const auto muteCount =
+                    muteFrameCount.fetch_add(1, std::memory_order_acq_rel) + 1;
+                if (muteCount == 1 || muteCount % 30 == 0) {
+                    qDebug() << "[FFAFilterThread] forwarded mute frame count="
+                             << muteCount;
+                }
             }
         }
     }
@@ -179,7 +272,7 @@ AVFrame *FFAFilterThread::generateMuteFrame()
 {
     AVFrame *frame = av_frame_alloc();
 
-    frame->format = AUDIO_SAMPLE_RATE;
+    frame->format = AUDIO_SAMPLE_FORMAT;
     frame->sample_rate = AUDIO_SAMPLE_RATE;
     frame->nb_samples = 1024;
     av_channel_layout_default(&frame->ch_layout, 2);

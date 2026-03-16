@@ -2,6 +2,7 @@
 #define FFBOUNDEDQUEUE_H
 
 #include "ffpacket.h"
+#include "media_queue_common.h"
 
 extern "C" {
 #include <libavformat/avformat.h>
@@ -11,8 +12,10 @@ extern "C" {
 #include <atomic>
 #include <condition_variable>
 #include <corecrt.h>
+#include <functional>
 #include <mutex>
 #include <queue>
+#include <type_traits>
 
 using namespace std;
 
@@ -105,71 +108,109 @@ public:
 
     void start();
     void wakeAllThread();
-    void close();
-    void enqueueFromSrc(T *src);
+    void close(MediaQueueCloseReason reason = MediaQueueCloseReason::RequestedStop,
+               int errorCode = 0);
+    MediaQueueResult enqueueFromSrc(T *src);
     bool tryEnqueueFromSrc(T *src);
+    MediaQueueResult sendFinish();
+    void receiveFinish();
     void enqueueNull();
+    MediaQueueReadResult<T> receive();
     T *dequeue();
+    MediaQueueReadResult<T> tryReceive();
     T *tryDequeue();
     bool peekEmpty() const;
     T *peekQueue() const;
     T *peekBack() const;
     size_t length() const;
     static bool isNull(const T *item);
+    bool isFinished() const;
+    bool isClosed() const;
+    MediaQueueCloseReason closeReason() const;
+    int errorCode() const;
     void clearQueue();
     void flushQueue();
+
+private:
+    void clearQueueLocked();
 
 private:
     mutable std::mutex mutex;
     std::condition_variable cond;
     std::queue<T *> q;
-    std::atomic<bool> m_stop;
     size_t m_maxSize;
+    bool m_upstreamFinished = false;
+    bool m_closed = false;
+    MediaQueueCloseReason m_closeReason = MediaQueueCloseReason::None;
+    int m_errorCode = 0;
 };
 
 template<typename T, typename Traits>
 FFBoundedQueue<T, Traits>::FFBoundedQueue(size_t maxSize)
     : m_maxSize(maxSize)
-{
-    m_stop.store(false, std::memory_order_release);
-}
+{}
 
 template<typename T, typename Traits>
 void FFBoundedQueue<T, Traits>::start()
 {
-    m_stop.store(false, std::memory_order_release);
+    std::lock_guard<std::mutex> lock(mutex);
+    m_upstreamFinished = false;
+    m_closed = false;
+    m_closeReason = MediaQueueCloseReason::None;
+    m_errorCode = 0;
+    cond.notify_all();
 }
 
 template<typename T, typename Traits>
 void FFBoundedQueue<T, Traits>::wakeAllThread()
 {
-    m_stop.store(true, std::memory_order_release);
+    close(MediaQueueCloseReason::RequestedStop, 0);
+}
+
+template<typename T, typename Traits>
+void FFBoundedQueue<T, Traits>::close(MediaQueueCloseReason reason, int errorCode)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    m_closed = true;
+    m_closeReason = reason;
+    m_errorCode = errorCode;
+    clearQueueLocked();
     cond.notify_all();
 }
 
 template<typename T, typename Traits>
-void FFBoundedQueue<T, Traits>::close()
+MediaQueueResult FFBoundedQueue<T, Traits>::enqueueFromSrc(T *src)
 {
-    wakeAllThread();
-    clearQueue();
-}
-
-template<typename T, typename Traits>
-void FFBoundedQueue<T, Traits>::enqueueFromSrc(T *src)
-{
+    if constexpr (std::is_same_v<T, AVFrame>) {
+        qDebug() << "[FFBoundedQueue<AVFrame>] enqueue before lock";
+    }
     std::unique_lock<std::mutex> lock(mutex);
+    if constexpr (std::is_same_v<T, AVFrame>) {
+        qDebug() << "[FFBoundedQueue<AVFrame>] enqueue after lock";
+    }
 
-    if (m_stop.load(std::memory_order_acquire)) {
+    cond.wait(lock, [this]() { return q.size() < m_maxSize || m_closed || m_upstreamFinished; });
+
+    if (m_closed) {
         Traits::releaseSrc(src);
-        return;
+        return mediaQueueResultFromCloseReason(m_closeReason);
+    }
+
+    if (m_upstreamFinished) {
+        Traits::releaseSrc(src);
+        return MediaQueueResult::Closed;
     }
     T *dest = Traits::allocateFromSrc(src); // 由 Traits 执行 move/ref
     if (!dest) {
         Traits::releaseSrc(src);
-        return;
+        return MediaQueueResult::Error;
     }
     q.push(dest);
+    if constexpr (std::is_same_v<T, AVFrame>) {
+        qDebug() << "[FFBoundedQueue<AVFrame>] enqueue after push";
+    }
     cond.notify_one();
+    return MediaQueueResult::Ok;
 }
 
 template<typename T, typename Traits>
@@ -177,14 +218,14 @@ bool FFBoundedQueue<T, Traits>::tryEnqueueFromSrc(T *src)
 {
     std::unique_lock<std::mutex> lock(mutex);
 
-    // 检查是否已停止
-    if (m_stop.load(std::memory_order_acquire)) {
+    if (m_closed || m_upstreamFinished) {
         Traits::releaseSrc(src);
         return false;
     }
 
     // 检查队列是否已满
     if (q.size() >= m_maxSize) {
+        Traits::releaseSrc(src);
         return false; // 队列已满，不阻塞直接返回
     }
 
@@ -200,54 +241,85 @@ bool FFBoundedQueue<T, Traits>::tryEnqueueFromSrc(T *src)
 }
 
 template<typename T, typename Traits>
+MediaQueueResult FFBoundedQueue<T, Traits>::sendFinish()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    if (m_closed) {
+        return mediaQueueResultFromCloseReason(m_closeReason);
+    }
+    if (!m_upstreamFinished) {
+        m_upstreamFinished = true;
+        cond.notify_all();
+    }
+    return MediaQueueResult::Eof;
+}
+
+template<typename T, typename Traits>
+void FFBoundedQueue<T, Traits>::receiveFinish()
+{
+    close(MediaQueueCloseReason::DownstreamFinished, 0);
+}
+
+template<typename T, typename Traits>
 void FFBoundedQueue<T, Traits>::enqueueNull()
 {
+    sendFinish();
+}
+
+template<typename T, typename Traits>
+MediaQueueReadResult<T> FFBoundedQueue<T, Traits>::receive()
+{
     std::unique_lock<std::mutex> lock(mutex);
-    cond.wait(lock,
-              [this]() { return q.size() < m_maxSize || m_stop.load(std::memory_order_acquire); });
-    if (m_stop.load(std::memory_order_acquire)) {
-        return;
+    cond.wait(lock, [this]() { return !q.empty() || m_upstreamFinished || m_closed; });
+
+    if (!q.empty()) {
+        T *item = q.front();
+        q.pop();
+        cond.notify_all();
+        return MediaQueueReadResult<T>{MediaQueueResult::Ok, item, MediaQueueCloseReason::None, 0};
     }
-    T *item = Traits::allocateNull();
-    if (item) {
-        q.push(item);
-        cond.notify_one();
+
+    if (m_closed) {
+        return MediaQueueReadResult<T>{
+            mediaQueueResultFromCloseReason(m_closeReason), nullptr, m_closeReason, m_errorCode};
     }
+
+    return MediaQueueReadResult<T>{MediaQueueResult::Eof, nullptr, MediaQueueCloseReason::None, 0};
 }
 
 template<typename T, typename Traits>
 T *FFBoundedQueue<T, Traits>::dequeue()
 {
+    return receive().item;
+}
+
+template<typename T, typename Traits>
+MediaQueueReadResult<T> FFBoundedQueue<T, Traits>::tryReceive()
+{
     std::unique_lock<std::mutex> lock(mutex);
-    if (m_stop.load(std::memory_order_acquire)) {
-        return nullptr;
-    }
-    cond.wait(lock, [this]() { return !q.empty() || m_stop.load(std::memory_order_acquire); });
-
-    if (m_stop.load(std::memory_order_acquire)) {
-        return nullptr;
+    if (!q.empty()) {
+        T *item = q.front();
+        q.pop();
+        cond.notify_all();
+        return MediaQueueReadResult<T>{MediaQueueResult::Ok, item, MediaQueueCloseReason::None, 0};
     }
 
-    T *item = q.front();
-    q.pop();
-    cond.notify_one();
-    return item;
+    if (m_closed) {
+        return MediaQueueReadResult<T>{
+            mediaQueueResultFromCloseReason(m_closeReason), nullptr, m_closeReason, m_errorCode};
+    }
+
+    if (m_upstreamFinished) {
+        return MediaQueueReadResult<T>{MediaQueueResult::Eof, nullptr, MediaQueueCloseReason::None, 0};
+    }
+
+    return MediaQueueReadResult<T>{MediaQueueResult::Again, nullptr, MediaQueueCloseReason::None, 0};
 }
 
 template<typename T, typename Traits>
 inline T *FFBoundedQueue<T, Traits>::tryDequeue()
 {
-    std::unique_lock<std::mutex> lock(mutex);
-    if (m_stop.load(std::memory_order_acquire)) {
-        return nullptr;
-    }
-    if (q.empty()) {
-        return nullptr;
-    }
-    T *item = q.front();
-    q.pop();
-    cond.notify_one();
-    return item;
+    return tryReceive().item;
 }
 
 template<typename T, typename Traits>
@@ -285,9 +357,36 @@ bool FFBoundedQueue<T, Traits>::isNull(const T *item)
 }
 
 template<typename T, typename Traits>
-void FFBoundedQueue<T, Traits>::clearQueue()
+bool FFBoundedQueue<T, Traits>::isFinished() const
 {
     std::lock_guard<std::mutex> lock(mutex);
+    return m_upstreamFinished;
+}
+
+template<typename T, typename Traits>
+bool FFBoundedQueue<T, Traits>::isClosed() const
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return m_closed;
+}
+
+template<typename T, typename Traits>
+MediaQueueCloseReason FFBoundedQueue<T, Traits>::closeReason() const
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return m_closeReason;
+}
+
+template<typename T, typename Traits>
+int FFBoundedQueue<T, Traits>::errorCode() const
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return m_errorCode;
+}
+
+template<typename T, typename Traits>
+void FFBoundedQueue<T, Traits>::clearQueueLocked()
+{
     while (!q.empty()) {
         T *item = q.front();
         q.pop();
@@ -296,15 +395,19 @@ void FFBoundedQueue<T, Traits>::clearQueue()
 }
 
 template<typename T, typename Traits>
+void FFBoundedQueue<T, Traits>::clearQueue()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    clearQueueLocked();
+    cond.notify_all();
+}
+
+template<typename T, typename Traits>
 void FFBoundedQueue<T, Traits>::flushQueue()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    while (!q.empty()) {
-        T *item = q.front();
-        q.pop();
-        Traits::release(item);
-    }
-    cond.notify_one();
+    clearQueueLocked();
+    cond.notify_all();
 }
 
 #endif

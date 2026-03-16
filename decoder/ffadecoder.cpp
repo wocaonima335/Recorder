@@ -198,14 +198,24 @@ void FFADecoder::wakeAllThreads()
     frmQueue->wakeAllThread();
 }
 
-void FFADecoder::stop()
+void FFADecoder::requestDrainStop()
+{
+    qDebug() << "[ADec] requestDrainStop";
+}
+
+void FFADecoder::requestAbort()
 {
     m_stop.store(true, std::memory_order_release);
 }
 
+void FFADecoder::stop()
+{
+    requestAbort();
+}
+
 void FFADecoder::enqueueNull()
 {
-    frmQueue->enqueueNull();
+    frmQueue->sendFinish();
 }
 
 void FFADecoder::flushQueue()

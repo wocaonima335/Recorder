@@ -1,0 +1,5 @@
+﻿id,task,owner,write_scope,read_scope,depends_on,verify,status,notes,evidence
+P4-A,梳理当前 sync/timestamp 责任边界,main,NONE,"thread/ffaencoderthread.*; thread/ffvencoderthread.*; thread/ffmuxerthread.*; encoder/",,输出改造边界,done,"已确认 RecorderSyncQueue 前置同步、mux 负责归一化与写出；补充了 stop 的 EOF/drain 收口边界","document/Phase 4 RecorderSyncQueue 长录制动态场景修复复盘.md"
+P4-B,设计并实现 RecorderSyncQueue,main,"queue/; recorder/","queue/; recorder/",P4-A,新增模块可编译,done,"RecorderSyncQueue 已落地并接入 recorder 上下文","queue/recordersyncqueue.cpp; cmake --build build_stopfix1312 --target appbandicam -j 4"
+P4-C,接入音频固定帧长与视频放行,main,"thread/; event/","thread/; event/; filter/",P4-B,编码线程改造可编译,done,"音频固定帧长、视频放行与 stop EOF/drain 收口已接入 thread/event","thread/ffaencoderthread.cpp; thread/ffvencoderthread.cpp; event/ffclosesourceevent.cpp"
+P4-D,简化 mux 同步逻辑并跑回归,main,"thread/ffmuxerthread.*; tools/","thread/ffmuxerthread.*; tools/",P4-C,"run_record_flow_tests.ps1 + run_phase4_long_record_dynamic.ps1",done,"mux bootstrap 已改成边等首视频包边疏通音频 backlog；长录制动态场景通过","build_stopfix1312/test-logs/phase4-long-record-20260315-091653; tools/run_record_flow_tests.ps1"

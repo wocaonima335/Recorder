@@ -1,10 +1,32 @@
 #include "ffvencoder.h"
 #include "queue/ffvpacketqueue.h"
 
+#include <QCryptographicHash>
 #include <QtGlobal>
 #include <iostream>
 #include <thread>
 
+
+namespace {
+QByteArray framePlaneMd5(const AVFrame *frame)
+{
+    if (!frame || frame->format != AV_PIX_FMT_YUV420P || frame->width <= 0 || frame->height <= 0) {
+        return {};
+    }
+
+    QCryptographicHash md5(QCryptographicHash::Md5);
+    for (int row = 0; row < frame->height; ++row) {
+        md5.addData(reinterpret_cast<const char *>(frame->data[0] + row * frame->linesize[0]), frame->width);
+    }
+    for (int row = 0; row < frame->height / 2; ++row) {
+        md5.addData(reinterpret_cast<const char *>(frame->data[1] + row * frame->linesize[1]), frame->width / 2);
+    }
+    for (int row = 0; row < frame->height / 2; ++row) {
+        md5.addData(reinterpret_cast<const char *>(frame->data[2] + row * frame->linesize[2]), frame->width / 2);
+    }
+    return md5.result().toHex();
+}
+}
 FFVEncoder::FFVEncoder() {}
 
 FFVEncoder::~FFVEncoder()
@@ -37,9 +59,20 @@ void FFVEncoder::close()
 
 void FFVEncoder::wakeAllThread()
 {
+    requestAbort();
+}
+
+void FFVEncoder::requestDrainStop()
+{
+    qDebug() << "[FFVEncoder] requestDrainStop";
+}
+
+void FFVEncoder::requestAbort()
+{
+    qDebug() << "[FFVEncoder] requestAbort";
     if (pktQueue)
     {
-        pktQueue->wakeAllThread();
+        pktQueue->close(MediaQueueCloseReason::RequestedStop);
     }
 }
 
@@ -47,19 +80,65 @@ int FFVEncoder::encode(AVFrame *frame, int streamIndex, int64_t pts, AVRational 
 {
     Q_UNUSED(timeBase);
 
-    if (frame == nullptr || codecCtx == nullptr)
+    if (codecCtx == nullptr)
     {
         std::cout << "nullptr" << std::endl;
         return 0;
     }
 
-    // // 性能监控开始
+    if (frame == nullptr)
+    {
+        int ret = avcodec_send_frame(codecCtx, nullptr);
+        if (ret < 0 && ret != AVERROR_EOF)
+        {
+            printError(ret);
+            return -1;
+        }
+
+        AVPacket *pkt = av_packet_alloc();
+        if (!pkt)
+        {
+            return -1;
+        }
+
+        while (true)
+        {
+            ret = avcodec_receive_packet(codecCtx, pkt);
+            if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF)
+            {
+                break;
+            }
+            if (ret < 0)
+            {
+                printError(ret);
+                av_packet_free(&pkt);
+                return -1;
+            }
+
+            pkt->stream_index = streamIndex;
+            pktQueue->enqueue(pkt);
+            av_packet_unref(pkt);
+        }
+
+        av_packet_free(&pkt);
+        return 0;
+    }
+
+    // // 鎬ц兘鐩戞帶寮€濮?
     // auto encodeStart = std::chrono::steady_clock::now();
 
-    frame->pts = pts; // 将计算好的 PTS 写到 AVFrame 上，交给编码器
+    static qint64 s_lastInputMd5LogMs = 0;
+    frame->pts = pts; // 灏嗚绠楀ソ鐨?PTS 鍐欏埌 AVFrame 涓婏紝浜ょ粰缂栫爜鍣?
     qDebug() << "[FFVEncoder]:encode pts :" << pts;
+    const qint64 nowMs = av_gettime_relative() / 1000;
+    if (nowMs - s_lastInputMd5LogMs >= 500) {
+        s_lastInputMd5LogMs = nowMs;
+        qDebug().noquote() << "[EncoderInputMd5]" << "pts=" << pts << "md5=" << framePlaneMd5(frame);
+    }
+    qDebug() << "[VEnc] before send_frame";
 
     int ret = avcodec_send_frame(codecCtx, frame);
+    qDebug() << "[VEnc] after send_frame ret=" << ret;
     if (ret < 0)
     {
         printError(ret);
@@ -67,32 +146,42 @@ int FFVEncoder::encode(AVFrame *frame, int streamIndex, int64_t pts, AVRational 
     }
 
     AVPacket *pkt = av_packet_alloc();
-    ret = avcodec_receive_packet(codecCtx, pkt);
-
-    if (ret == AVERROR(EAGAIN))
+    if (!pkt)
     {
-        av_packet_free(&pkt);
-        printError(ret);
-    }
-    else if (ret == AVERROR_EOF)
-    {
-        std::cout << "Encode Video EOF !";
-        av_packet_free(&pkt);
-    }
-    else if (ret < 0)
-    {
-        printError(ret);
-        av_packet_free(&pkt);
         return -1;
     }
-    else
+
+    while (true)
     {
+        ret = avcodec_receive_packet(codecCtx, pkt);
+        qDebug() << "[VEnc] receive_packet ret=" << ret;
+        if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF)
+        {
+            break;
+        }
+        if (ret < 0)
+        {
+            printError(ret);
+            av_packet_free(&pkt);
+            return -1;
+        }
+
         pkt->stream_index = streamIndex;
         pktQueue->enqueue(pkt);
-        av_packet_free(&pkt);
+        av_packet_unref(pkt);
     }
 
+    av_packet_free(&pkt);
+
     return 0;
+}
+
+void FFVEncoder::finish(int streamIndex)
+{
+    encode(nullptr, streamIndex, AV_NOPTS_VALUE, codecCtx ? codecCtx->time_base : AVRational{0, 1});
+    if (pktQueue) {
+        pktQueue->sendFinish();
+    }
 }
 
 AVCodecContext *FFVEncoder::getCodecCtx()
@@ -124,35 +213,35 @@ void FFVEncoder::initVideo(AVFrame *frame, AVRational fps)
     std::lock_guard<std::mutex> lock(mutex);
     resetPtsClock();
 
-    // 参数验证
+    // 鍙傛暟楠岃瘉
     if (!frame || frame->width <= 0 || frame->height <= 0)
     {
         std::cerr << "Invalid frame parameters!" << std::endl;
         return;
     }
 
-    // 清理旧参数（防止内存泄漏）
+    // 娓呯悊鏃у弬鏁帮紙闃叉鍐呭瓨娉勬紡锛?
     if (vPars)
     {
         delete vPars;
         vPars = nullptr;
     }
 
-    // 初始化编码参数
+    // 鍒濆鍖栫紪鐮佸弬鏁?
     vPars = new FFVEncoderPars();
     vPars->width = frame->width;
     vPars->height = frame->height;
     vPars->videoFmt = AV_PIX_FMT_YUV420P;
     vPars->frameRate = fps;
 
-    // 根据分辨率智能设置码率
+    // 鏍规嵁鍒嗚鲸鐜囨櫤鑳借缃爜鐜?
     int pixelCount = vPars->width * vPars->height;
     if (pixelCount > 1920 * 1080)
-    {                                      // 1080p以上
+    {                                      // 1080p浠ヤ笂
         vPars->biteRate = 4 * 1024 * 1024; // 4Mbps
     }
     else if (pixelCount > 1280 * 720)
-    {                                      // 720p以上
+    {                                      // 720p浠ヤ笂
         vPars->biteRate = 2 * 1024 * 1024; // 2Mbps
     }
     else
@@ -160,12 +249,12 @@ void FFVEncoder::initVideo(AVFrame *frame, AVRational fps)
         vPars->biteRate = 1 * 1024 * 1024; // 1Mbps
     }
 
-    // 编码器选择（优先硬件编码器，但添加可用性测试）
+    // 缂栫爜鍣ㄩ€夋嫨锛堜紭鍏堢‖浠剁紪鐮佸櫒锛屼絾娣诲姞鍙敤鎬ф祴璇曪級
     const AVCodec *codec = nullptr;
     std::string encoderName;
     bool useHardwareEncoder = false;
 
-    // 定义编码器候选列表（按优先级排序）
+    // 瀹氫箟缂栫爜鍣ㄥ€欓€夊垪琛紙鎸変紭鍏堢骇鎺掑簭锛?
     struct EncoderCandidate
     {
         const char *name;
@@ -174,23 +263,23 @@ void FFVEncoder::initVideo(AVFrame *frame, AVRational fps)
     };
 
     EncoderCandidate candidates[] = {
+        {"libx264", "Software H264", false},
         {"h264_nvenc", "NVIDIA NVENC", true},
         {"h264_amf", "AMD AMF", true},
         {"h264_qsv", "Intel QSV", true},
-        {"libx264", "Software H264", false},
         {nullptr, nullptr, false}};
 
-    // 逐个测试编码器可用性
+    // 閫愪釜娴嬭瘯缂栫爜鍣ㄥ彲鐢ㄦ€?
     for (int i = 0; candidates[i].name != nullptr; i++)
     {
         codec = avcodec_find_encoder_by_name(candidates[i].name);
         if (codec)
         {
-            // 创建临时编码器上下文来测试可用性
+            // 鍒涘缓涓存椂缂栫爜鍣ㄤ笂涓嬫枃鏉ユ祴璇曞彲鐢ㄦ€?
             AVCodecContext *testCtx = avcodec_alloc_context3(codec);
             if (testCtx)
             {
-                // 设置基本参数进行测试
+                // 璁剧疆鍩烘湰鍙傛暟杩涜娴嬭瘯
                 testCtx->width = 1280;
                 testCtx->height = 720;
                 testCtx->pix_fmt = AV_PIX_FMT_YUV420P;
@@ -198,7 +287,7 @@ void FFVEncoder::initVideo(AVFrame *frame, AVRational fps)
                 testCtx->framerate = {30, 1};
                 testCtx->bit_rate = 1000000;
 
-                // 尝试打开编码器（不使用复杂选项）
+                // 灏濊瘯鎵撳紑缂栫爜鍣紙涓嶄娇鐢ㄥ鏉傞€夐」锛?
                 int testRet = avcodec_open2(testCtx, codec, nullptr);
                 avcodec_free_context(&testCtx);
 
@@ -208,6 +297,8 @@ void FFVEncoder::initVideo(AVFrame *frame, AVRational fps)
                     useHardwareEncoder = candidates[i].isHardware;
                     std::cout << "Selected encoder: " << encoderName
                               << " (" << candidates[i].name << ")" << std::endl;
+                    qDebug() << "[VEnc] selected encoder" << candidates[i].name
+                             << "hardware=" << candidates[i].isHardware;
                     break;
                 }
                 else
@@ -237,7 +328,7 @@ void FFVEncoder::initVideo(AVFrame *frame, AVRational fps)
         return;
     }
 
-    // 清理旧编码器上下文
+    // 娓呯悊鏃х紪鐮佸櫒涓婁笅鏂?
     if (codecCtx)
     {
         avcodec_free_context(&codecCtx);
@@ -252,48 +343,48 @@ void FFVEncoder::initVideo(AVFrame *frame, AVRational fps)
         return;
     }
 
-    // 统一的编码器参数配置
+    // 缁熶竴鐨勭紪鐮佸櫒鍙傛暟閰嶇疆
     codecCtx->width = vPars->width;
     codecCtx->height = vPars->height;
     codecCtx->bit_rate = vPars->biteRate;
-    codecCtx->rc_max_rate = vPars->biteRate * 1.2; // 允许20%的码率波动
-    codecCtx->rc_buffer_size = vPars->biteRate;    // 减小缓冲区以降低延迟
+    codecCtx->rc_max_rate = vPars->biteRate * 1.2; // 鍏佽20%鐨勭爜鐜囨尝鍔?
+    codecCtx->rc_buffer_size = vPars->biteRate;    // 鍑忓皬缂撳啿鍖轰互闄嶄綆寤惰繜
     codecCtx->framerate = vPars->frameRate;
-    codecCtx->time_base = av_inv_q(vPars->frameRate); // 等同于 {fps.den, fps.num}
+    codecCtx->time_base = av_inv_q(vPars->frameRate); // 绛夊悓浜?{fps.den, fps.num}
     codecCtx->pix_fmt = vPars->videoFmt;
     codecCtx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
 
-    // 根据编码器类型优化配置
+    // 鏍规嵁缂栫爜鍣ㄧ被鍨嬩紭鍖栭厤缃?
     if (useHardwareEncoder)
     {
-        // 硬件编码器优化配置
-        codecCtx->gop_size = 60;    // 硬件编码器可以处理更大的GOP
-        codecCtx->max_b_frames = 0; // 简化配置，不使用B帧
+        // 纭欢缂栫爜鍣ㄤ紭鍖栭厤缃?
+        codecCtx->gop_size = 60;    // 纭欢缂栫爜鍣ㄥ彲浠ュ鐞嗘洿澶х殑GOP
+        codecCtx->max_b_frames = 0; // 绠€鍖栭厤缃紝涓嶄娇鐢˙甯?
 
-        // 硬件编码器通常不需要多线程
+        // 纭欢缂栫爜鍣ㄩ€氬父涓嶉渶瑕佸绾跨▼
         codecCtx->thread_count = 1;
         codecCtx->thread_type = 0;
     }
     else
     {
-        // 软件编码器低延迟配置
-        codecCtx->gop_size = 30;    // 减小GOP以降低延迟
-        codecCtx->max_b_frames = 0; // 无B帧以减少延迟
+        // 杞欢缂栫爜鍣ㄤ綆寤惰繜閰嶇疆
+        codecCtx->gop_size = 30;    // 鍑忓皬GOP浠ラ檷浣庡欢杩?
+        codecCtx->max_b_frames = 0; // 鏃燘甯т互鍑忓皯寤惰繜
         codecCtx->flags |= AV_CODEC_FLAG_LOW_DELAY;
 
-        // 软件编码器多线程优化 - 使用更多线程
+        // 杞欢缂栫爜鍣ㄥ绾跨▼浼樺寲 - 浣跨敤鏇村绾跨▼
         int thread_count = std::thread::hardware_concurrency();
-        codecCtx->thread_count = std::max(1, std::min(thread_count, 16)); // 最多16线程
-        codecCtx->thread_type = FF_THREAD_FRAME;                          // 只使用帧级并行，避免slice并行的开销
+        codecCtx->thread_count = std::max(1, std::min(thread_count, 16)); // 鏈€澶?6绾跨▼
+        codecCtx->thread_type = FF_THREAD_FRAME;                          // 鍙娇鐢ㄥ抚绾у苟琛岋紝閬垮厤slice骞惰鐨勫紑閿€
 
-        // 设置编码器特定的线程参数
-        codecCtx->slices = codecCtx->thread_count; // 每个线程一个slice
+        // 璁剧疆缂栫爜鍣ㄧ壒瀹氱殑绾跨▼鍙傛暟
+        codecCtx->slices = codecCtx->thread_count; // 姣忎釜绾跨▼涓€涓猻lice
     }
 
-    // 通用性能优化
+    // 閫氱敤鎬ц兘浼樺寲
     codecCtx->keyint_min = codecCtx->gop_size;
 
-    // 质量与速度平衡 - 为软件编码器优化
+    // 璐ㄩ噺涓庨€熷害骞宠　 - 涓鸿蒋浠剁紪鐮佸櫒浼樺寲
     if (useHardwareEncoder)
     {
         codecCtx->qmin = 10;
@@ -302,39 +393,39 @@ void FFVEncoder::initVideo(AVFrame *frame, AVRational fps)
     }
     else
     {
-        // 软件编码器：放宽质量限制以提升速度
-        codecCtx->qmin = 18; // 提高最小质量值
-        codecCtx->qmax = 45; // 提高最大质量值
+        // 杞欢缂栫爜鍣細鏀惧璐ㄩ噺闄愬埗浠ユ彁鍗囬€熷害
+        codecCtx->qmin = 18; // 鎻愰珮鏈€灏忚川閲忓€?
+        codecCtx->qmax = 45; // 鎻愰珮鏈€澶ц川閲忓€?
     }
 
     AVDictionary *codec_options = nullptr;
 
-    // 根据编码器类型设置专用选项（简化版本）
+    // 鏍规嵁缂栫爜鍣ㄧ被鍨嬭缃笓鐢ㄩ€夐」锛堢畝鍖栫増鏈級
     if (useHardwareEncoder)
     {
         if (strstr(codec->name, "nvenc"))
         {
-            // NVENC 基础选项
-            av_dict_set(&codec_options, "preset", "fast", 0); // 使用更兼容的预设
-            av_dict_set(&codec_options, "rc", "cbr", 0);      // 恒定码率
+            // NVENC 鍩虹閫夐」
+            av_dict_set(&codec_options, "preset", "fast", 0); // 浣跨敤鏇村吋瀹圭殑棰勮
+            av_dict_set(&codec_options, "rc", "cbr", 0);      // 鎭掑畾鐮佺巼
         }
         else if (strstr(codec->name, "amf"))
         {
-            // AMD AMF 基础选项
-            av_dict_set(&codec_options, "quality", "speed", 0); // 速度优先
-            av_dict_set(&codec_options, "rc", "cbr", 0);        // 恒定码率
+            // AMD AMF 鍩虹閫夐」
+            av_dict_set(&codec_options, "quality", "speed", 0); // 閫熷害浼樺厛
+            av_dict_set(&codec_options, "rc", "cbr", 0);        // 鎭掑畾鐮佺巼
         }
         else if (strstr(codec->name, "qsv"))
         {
-            // Intel QSV 基础选项
-            av_dict_set(&codec_options, "preset", "fast", 0); // 快速预设
+            // Intel QSV 鍩虹閫夐」
+            av_dict_set(&codec_options, "preset", "fast", 0); // 蹇€熼璁?
         }
     }
     else
     {
-        // 软件编码器高速选项
-        av_dict_set(&codec_options, "preset", "ultrafast", 0); // 最快预设
-        av_dict_set(&codec_options, "tune", "zerolatency", 0); // 零延迟调优
+        // 杞欢缂栫爜鍣ㄩ珮閫熼€夐」
+        av_dict_set(&codec_options, "preset", "ultrafast", 0); // 鏈€蹇璁?
+        av_dict_set(&codec_options, "tune", "zerolatency", 0); // 闆跺欢杩熻皟浼?
         av_dict_set(&codec_options, "x264-params", "no-cabac:ref=1:deblock=0:me=dia:subme=0:rc-lookahead=0:weightp=0:mixed-refs=0:8x8dct=0:trellis=0", 0);
     }
 
@@ -350,7 +441,7 @@ void FFVEncoder::initVideo(AVFrame *frame, AVRational fps)
         return;
     }
 
-    // 检查未使用的选项
+    // 妫€鏌ユ湭浣跨敤鐨勯€夐」
     if (codec_options)
     {
         AVDictionaryEntry *t = nullptr;

@@ -11,26 +11,58 @@ find_package(Qt6 REQUIRED COMPONENTS Quick Qml Multimedia Widgets Gui)
 
 qt_standard_project_setup(REQUIRES 6.5)
 
-# FFmpeg库配置
-set(FFMPEG_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/ffmpeg-amf")
+# FFmpeg 库配置
+set(DEFAULT_FFMPEG_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/ffmpeg-amf")
+if(DEFINED ENV{BANDICAM_FFMPEG_ROOT} AND EXISTS "$ENV{BANDICAM_FFMPEG_ROOT}")
+    set(DEFAULT_FFMPEG_ROOT "$ENV{BANDICAM_FFMPEG_ROOT}")
+endif()
+
+set(FFMPEG_ROOT "${DEFAULT_FFMPEG_ROOT}" CACHE PATH "FFmpeg root directory")
 set(FFMPEG_INCLUDE_DIR "${FFMPEG_ROOT}/include")
 set(FFMPEG_LIB_DIR "${FFMPEG_ROOT}/lib")
+set(FFMPEG_DLL_DIR "${FFMPEG_ROOT}/bin")
 
+message(STATUS "Using FFmpeg root: ${FFMPEG_ROOT}")
+message(STATUS "Using FFmpeg include dir: ${FFMPEG_INCLUDE_DIR}")
+message(STATUS "Using FFmpeg lib dir: ${FFMPEG_LIB_DIR}")
+message(STATUS "Using FFmpeg dll dir: ${FFMPEG_DLL_DIR}")
 
+foreach(required_ffmpeg_dir
+        "${FFMPEG_INCLUDE_DIR}"
+        "${FFMPEG_LIB_DIR}"
+        "${FFMPEG_DLL_DIR}")
+    if(NOT EXISTS "${required_ffmpeg_dir}")
+        message(FATAL_ERROR "Missing FFmpeg directory: ${required_ffmpeg_dir}")
+    endif()
+endforeach()
 
-# 添加FFmpeg头文件目录
+# 添加 FFmpeg 头文件目录
 include_directories(${FFMPEG_INCLUDE_DIR})
 
-# 查找FFmpeg库文件
-find_library(AVCODEC_LIB avcodec HINTS ${FFMPEG_LIB_DIR})
-find_library(AVFORMAT_LIB avformat HINTS ${FFMPEG_LIB_DIR})
-find_library(AVUTIL_LIB avutil HINTS ${FFMPEG_LIB_DIR})
-find_library(SWSCALE_LIB swscale HINTS ${FFMPEG_LIB_DIR})
-find_library(SWRESAMPLE_LIB swresample HINTS ${FFMPEG_LIB_DIR})
-find_library(AVFILTER_LIB avfilter HINTS ${FFMPEG_LIB_DIR})
-find_library(AVDEVICE_LIB avdevice HINTS ${FFMPEG_LIB_DIR})
+function(resolve_ffmpeg_library out_var lib_name)
+    unset(${out_var})
+    unset(${out_var} CACHE)
+    find_library(${out_var}
+        NAMES ${lib_name}
+        PATHS "${FFMPEG_LIB_DIR}"
+        NO_DEFAULT_PATH
+    )
 
-# 创建FFmpeg库目标
+    if(NOT ${out_var})
+        message(FATAL_ERROR "Missing FFmpeg library ${lib_name} under ${FFMPEG_LIB_DIR}")
+    endif()
+endfunction()
+
+# 查找 FFmpeg 库文件。每次配置都清理旧缓存，避免切换 FFMPEG_ROOT 后仍然链接到历史路径。
+resolve_ffmpeg_library(AVCODEC_LIB avcodec)
+resolve_ffmpeg_library(AVFORMAT_LIB avformat)
+resolve_ffmpeg_library(AVUTIL_LIB avutil)
+resolve_ffmpeg_library(SWSCALE_LIB swscale)
+resolve_ffmpeg_library(SWRESAMPLE_LIB swresample)
+resolve_ffmpeg_library(AVFILTER_LIB avfilter)
+resolve_ffmpeg_library(AVDEVICE_LIB avdevice)
+
+# 创建 FFmpeg 库列表
 set(FFMPEG_LIBRARIES
     ${AVCODEC_LIB}
     ${AVFORMAT_LIB}
@@ -42,7 +74,6 @@ set(FFMPEG_LIBRARIES
 )
 
 # 添加子目录
-
 add_subdirectory(demuxer)
 add_subdirectory(qml)
 add_subdirectory(queue)
@@ -62,11 +93,7 @@ qt_add_executable(appbandicam
     res.qrc
 )
 
-# Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.
-# If you are developing for iOS or macOS you should consider setting an
-# explicit, fixed bundle identifier manually though.
 set_target_properties(appbandicam PROPERTIES
-#    MACOSX_BUNDLE_GUI_IDENTIFIER com.example.appbandicam
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
     MACOSX_BUNDLE TRUE
@@ -75,10 +102,9 @@ set_target_properties(appbandicam PROPERTIES
 
 target_include_directories(appbandicam PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
-
-# 链接库（包括子模块）
+# 链接库（包含子模块）
 target_link_libraries(appbandicam
-    PRIVATE 
+    PRIVATE
         Qt6::Qml
         Qt6::Quick
         qml_module
@@ -89,23 +115,49 @@ target_link_libraries(appbandicam
         resampler_module
         filter_module
         muxer_module
-        event_module
         thread_module
+        event_module
         recorder_module
         encoder_module
 )
 
-# 复制FFmpeg DLL文件到输出目录
-set(FFMPEG_DLL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/ffmpeg-amf/bin")
-file(GLOB FFMPEG_DLLS "${FFMPEG_DLL_DIR}/*.dll")
+# 复制 FFmpeg DLL 文件到输出目录
+file(GLOB FFMPEG_DLLS CONFIGURE_DEPENDS "${FFMPEG_DLL_DIR}/*.dll")
+if(NOT FFMPEG_DLLS)
+    message(FATAL_ERROR "No FFmpeg DLLs found under ${FFMPEG_DLL_DIR}")
+endif()
 
-# 在构建后复制DLL文件
 add_custom_command(TARGET appbandicam POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
     ${FFMPEG_DLLS}
     $<TARGET_FILE_DIR:appbandicam>
     COMMENT "Copying FFmpeg DLLs to output directory"
 )
+
+if(WIN32 AND MINGW)
+    get_filename_component(MINGW_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    set(MINGW_RUNTIME_DLL_CANDIDATES
+        "${MINGW_BIN_DIR}/libstdc++-6.dll"
+        "${MINGW_BIN_DIR}/libgcc_s_seh-1.dll"
+        "${MINGW_BIN_DIR}/libwinpthread-1.dll"
+    )
+
+    set(MINGW_RUNTIME_DLLS)
+    foreach(runtime_dll IN LISTS MINGW_RUNTIME_DLL_CANDIDATES)
+        if(EXISTS "${runtime_dll}")
+            list(APPEND MINGW_RUNTIME_DLLS "${runtime_dll}")
+        endif()
+    endforeach()
+
+    if(MINGW_RUNTIME_DLLS)
+        add_custom_command(TARGET appbandicam POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${MINGW_RUNTIME_DLLS}
+            $<TARGET_FILE_DIR:appbandicam>
+            COMMENT "Copying MinGW runtime DLLs to output directory"
+        )
+    endif()
+endif()
 
 include(GNUInstallDirs)
 install(TARGETS appbandicam
@@ -114,9 +166,12 @@ install(TARGETS appbandicam
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
-# 安装FFmpeg DLL文件
 install(FILES ${FFMPEG_DLLS}
     DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
-
+if(MINGW_RUNTIME_DLLS)
+    install(FILES ${MINGW_RUNTIME_DLLS}
+        DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+endif()

@@ -13,9 +13,14 @@ FFVPacketQueue::~FFVPacketQueue()
     delete impl;
 }
 
+MediaQueueReadResult<FFPacket> FFVPacketQueue::receive()
+{
+    return impl->receive();
+}
+
 FFPacket *FFVPacketQueue::dequeue()
 {
-    return impl->dequeue();
+    return receive().item;
 }
 
 FFPacket *FFVPacketQueue::peekQueue() const
@@ -45,13 +50,21 @@ void FFVPacketQueue::enqueueFlush()
     impl->enqueueFromSrc(ffpkt);
 }
 
+MediaQueueResult FFVPacketQueue::sendFinish()
+{
+    qDebug() << "[FFVPacketQueue] sendFinish serial=" << serial.load();
+    return impl->sendFinish();
+}
+
+void FFVPacketQueue::receiveFinish()
+{
+    qDebug() << "[FFVPacketQueue] receiveFinish serial=" << serial.load();
+    impl->receiveFinish();
+}
+
 void FFVPacketQueue::enqueueNull()
 {
-    FFPacket *ffpkt = static_cast<FFPacket *>(av_mallocz(sizeof(FFPacket)));
-    ffpkt->type = NULLP;
-    ffpkt->serial = serial.load();
-    ffpkt->packet.data = nullptr;
-    impl->enqueueFromSrc(ffpkt);
+    sendFinish();
 }
 
 void FFVPacketQueue::flushQueue()
@@ -77,9 +90,14 @@ bool FFVPacketQueue::tryEnqueue(AVPacket *pkt)
     return impl->tryEnqueueFromSrc(ffpkt);
 }
 
+MediaQueueReadResult<FFPacket> FFVPacketQueue::tryReceive()
+{
+    return impl->tryReceive();
+}
+
 FFPacket *FFVPacketQueue::tryDequeue()
 {
-    return impl->tryDequeue();
+    return tryReceive().item;
 }
 
 size_t FFVPacketQueue::getSerial()
@@ -87,9 +105,31 @@ size_t FFVPacketQueue::getSerial()
     return serial.load();
 }
 
-void FFVPacketQueue::close()
+bool FFVPacketQueue::isFinished() const
 {
-    impl->close();
+    return impl->isFinished();
+}
+
+bool FFVPacketQueue::isClosed() const
+{
+    return impl->isClosed();
+}
+
+MediaQueueCloseReason FFVPacketQueue::closeReason() const
+{
+    return impl->closeReason();
+}
+
+int FFVPacketQueue::errorCode() const
+{
+    return impl->errorCode();
+}
+
+void FFVPacketQueue::close(MediaQueueCloseReason reason, int errorCode)
+{
+    qDebug() << "[FFVPacketQueue] close reason=" << mediaQueueCloseReasonName(reason)
+             << "errorCode=" << errorCode;
+    impl->close(reason, errorCode);
 }
 
 void FFVPacketQueue::start()
@@ -104,7 +144,7 @@ int FFVPacketQueue::length()
 
 void FFVPacketQueue::wakeAllThread()
 {
-    impl->wakeAllThread();
+    close(MediaQueueCloseReason::RequestedStop);
 }
 
 void FFVPacketQueue::clearQueue()

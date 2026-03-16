@@ -1,5 +1,10 @@
 #include "ffglrenderer.h"
 
+#include <algorithm>
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QDir>
+#include <QImage>
 #include <QOpenGLFramebufferObjectFormat>
 
 FFGLRenderer::FFGLRenderer(FFGLItem *item)
@@ -39,6 +44,7 @@ void FFGLRenderer::render()
 
     if (m_imgWidth > 0 && m_imgHeight > 0 && !m_yData.isEmpty())
     {
+        PreviewBridge::instance().markRendered(m_previewVersion, m_imgWidth, m_imgHeight, m_previewFingerprint);
         int w = m_imgWidth, h = m_imgHeight;
         int uvW = w / 2, uvH = h / 2;
 
@@ -67,8 +73,8 @@ void FFGLRenderer::render()
         glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, nullptr);
         glBindVertexArray(0);
 
+        maybeLogRenderedOutput();
         program->release();
-        update();
     }
 }
 
@@ -83,6 +89,10 @@ void FFGLRenderer::synchronize(QQuickFramebufferObject *item)
     m_vData = glItem->vData;
     m_imgWidth = glItem->width;
     m_imgHeight = glItem->height;
+    m_previewVersion = glItem->previewVersion;
+    m_previewFingerprint = glItem->previewFingerprint;
+
+    PreviewBridge::instance().markSynchronized(m_previewVersion, m_imgWidth, m_imgHeight, m_previewFingerprint);
 }
 
 void FFGLRenderer::ensureProgram()
@@ -150,4 +160,47 @@ void FFGLRenderer::ensureTextures()
     initTex(yTex, y);
     initTex(uTex, uv);
     initTex(vTex, uv);
+}
+
+void FFGLRenderer::maybeLogRenderedOutput()
+{
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    const bool shouldLog = m_previewVersion <= 3
+        || m_previewVersion != m_lastRenderOutputVersion
+        || (nowMs - m_lastRenderOutputLogMs) >= 500;
+    if (!shouldLog) {
+        return;
+    }
+
+    const int pixelBytes = 4;
+    const int bufferSize = m_fboSize.width() * m_fboSize.height() * pixelBytes;
+    if (bufferSize <= 0) {
+        return;
+    }
+
+    QByteArray rgba(bufferSize, Qt::Uninitialized);
+    glReadPixels(0, 0, m_fboSize.width(), m_fboSize.height(), GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+
+    const QByteArray outputHash =
+        QCryptographicHash::hash(rgba, QCryptographicHash::Md5).toHex();
+
+    qDebug().noquote()
+        << "[PreviewRenderHash]"
+        << "version=" << m_previewVersion
+        << "fbo=" << QString("%1x%2").arg(m_fboSize.width()).arg(m_fboSize.height())
+        << "image=" << QString("%1x%2").arg(m_imgWidth).arg(m_imgHeight)
+        << "inputFingerprint=0x" << QString::number(m_previewFingerprint, 16)
+        << "outputMd5=" << outputHash;
+
+    if (m_previewVersion <= 3) {
+        QDir().mkpath("preview-render-dumps");
+        QImage image(reinterpret_cast<const uchar *>(rgba.constData()),
+                     m_fboSize.width(),
+                     m_fboSize.height(),
+                     QImage::Format_RGBA8888);
+        image.mirrored().save(QString("preview-render-dumps/render-%1.png").arg(m_previewVersion));
+    }
+
+    m_lastRenderOutputLogMs = nowMs;
+    m_lastRenderOutputVersion = m_previewVersion;
 }

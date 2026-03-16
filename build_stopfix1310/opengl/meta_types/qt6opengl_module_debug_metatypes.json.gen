@@ -1,0 +1,108 @@
+[
+    {
+        "classes": [
+            {
+                "className": "FFGLItem",
+                "lineNumber": 12,
+                "methods": [
+                    {
+                        "access": "public",
+                        "arguments": [
+                            {
+                                "name": "y",
+                                "type": "QByteArray"
+                            },
+                            {
+                                "name": "u",
+                                "type": "QByteArray"
+                            },
+                            {
+                                "name": "v",
+                                "type": "QByteArray"
+                            },
+                            {
+                                "name": "w",
+                                "type": "int"
+                            },
+                            {
+                                "name": "h",
+                                "type": "int"
+                            }
+                        ],
+                        "index": 2,
+                        "name": "setYUVData",
+                        "returnType": "void"
+                    },
+                    {
+                        "access": "public",
+                        "arguments": [
+                            {
+                                "name": "frame",
+                                "type": "AVFrame*"
+                            }
+                        ],
+                        "index": 3,
+                        "name": "setFrame",
+                        "returnType": "void"
+                    }
+                ],
+                "object": true,
+                "properties": [
+                    {
+                        "constant": false,
+                        "designable": true,
+                        "final": false,
+                        "index": 0,
+                        "name": "keepRatio",
+                        "notify": "keepRatioChanged",
+                        "read": "keepRatio",
+                        "required": false,
+                        "scriptable": true,
+                        "stored": true,
+                        "type": "bool",
+                        "user": false,
+                        "write": "setKeepRatio"
+                    },
+                    {
+                        "constant": false,
+                        "designable": true,
+                        "final": false,
+                        "index": 1,
+                        "name": "aspect",
+                        "notify": "aspectChanged",
+                        "read": "aspect",
+                        "required": false,
+                        "scriptable": true,
+                        "stored": true,
+                        "type": "float",
+                        "user": false,
+                        "write": "setAspect"
+                    }
+                ],
+                "qualifiedClassName": "FFGLItem",
+                "signals": [
+                    {
+                        "access": "public",
+                        "index": 0,
+                        "name": "keepRatioChanged",
+                        "returnType": "void"
+                    },
+                    {
+                        "access": "public",
+                        "index": 1,
+                        "name": "aspectChanged",
+                        "returnType": "void"
+                    }
+                ],
+                "superClasses": [
+                    {
+                        "access": "public",
+                        "name": "QQuickFramebufferObject"
+                    }
+                ]
+            }
+        ],
+        "inputFile": "ffglitem.h",
+        "outputRevision": 68
+    }
+]

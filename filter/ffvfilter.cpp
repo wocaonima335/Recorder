@@ -106,6 +106,13 @@ void FFVFilter::sendEncodeFrame(AVFrame *frame)
     encoderFrameQueue->enqueue(frame);
 }
 
+void FFVFilter::sendFinish()
+{
+    if (encoderFrameQueue) {
+        encoderFrameQueue->sendFinish();
+    }
+}
+
 void FFVFilter::initFilter(AVCodecContext *codecCtx_, AVStream *stream_)
 {
     codecCtx = codecCtx_;

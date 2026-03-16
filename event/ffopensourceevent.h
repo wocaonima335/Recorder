@@ -2,6 +2,7 @@
 #define FFOPENSOURCEEVENT_H
 
 #include "ffevent.h"
+#include <functional>
 #include <string>
 
 class FFOpenSourceEvent : public FFEvent
@@ -16,6 +17,7 @@ public:
                       std::string const &format_);
 
     virtual void work() override;
+    bool openAndStart(const std::function<bool()> &shouldStart = {});
     virtual bool requiresSerialization() const override { return true; }
 
 private:

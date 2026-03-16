@@ -29,6 +29,7 @@ public:
     void closeVideoSource(int sourceType);
 
     void pauseEncoder();
+    void onPauseChanged(bool pausedFlag, int64_t ts_us);
     void peekStart();
     void wakeAllThread();
 

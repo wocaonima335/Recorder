@@ -16,17 +16,6 @@ void FFAFilter::initalize(FFAFrameQueue *encoderFrameQueue,
     m_encoderFrmQueue = encoderFrameQueue;
     m_systemAudioDecoder = systemAudioDecoder;
     m_microphoneAudioDecoder = microphoneAudioDecoder;
-
-    m_systemAudioDecoderContext = m_systemAudioDecoder->getCodecCtx();
-    m_microphoneAudioDecoderContext = m_microphoneAudioDecoder->getCodecCtx();
-
-    m_audioStream = m_systemAudioDecoder->getStream();
-    m_microphoneStream = m_microphoneAudioDecoder->getStream();
-
-    initializeDualAudioFilter(m_systemAudioDecoderContext,
-                              m_microphoneAudioDecoderContext,
-                              m_audioStream,
-                              m_microphoneStream);
 }
 
 int FFAFilter::processDualtAudioFrames(AVFrame *audioFrame,
@@ -104,72 +93,44 @@ void FFAFilter::processSingleAudioFrame(AVFrame *frame,
                                         int64_t pauseTime,
                                         AudioSourceType sourceType)
 {
+    Q_UNUSED(startTime);
+    Q_UNUSED(pauseTime);
+    Q_UNUSED(sourceType);
+
     std::lock_guard<std::mutex> lock(m_processingMutex);
 
     if (!frame) {
         return;
     }
-    const size_t sourceIndex = static_cast<size_t>(sourceType);
 
-    if (!m_individualFilterGraphs[sourceIndex]) {
-        AVCodecContext *codecContext = (sourceType == AudioSourceType::AUDIO_SOURCE_SYSTEM)
-                                           ? m_systemAudioDecoderContext
-                                           : m_microphoneAudioDecoderContext;
-        AVStream *audioStream = (sourceType == AudioSourceType::AUDIO_SOURCE_SYSTEM)
-                                    ? m_audioStream
-                                    : m_microphoneStream;
-        initializeIndividualFilter(codecContext, audioStream, sourceType);
-    }
-
-    // 发送音频帧到滤镜图
-    int result = av_buffersrc_add_frame_flags(m_individualBufferContexts[sourceIndex],
-                                              frame,
-                                              AV_BUFFERSRC_FLAG_KEEP_REF);
-    if (result < 0) {
-        qDebug() << "Failed to send frame to individual buffer";
-        logError(result);
+    if (!m_encoderFrmQueue) {
+        av_frame_unref(frame);
+        av_frame_free(&frame);
         return;
     }
 
-    // 从滤镜图获取处理后的帧
-    while (true) {
-        AVFrame *processedFrame = av_frame_alloc();
-        result = av_buffersink_get_frame(m_individualSinkContexts[sourceIndex], processedFrame);
-
-        if (result == AVERROR(EAGAIN) || result == AVERROR_EOF) {
-            av_frame_free(&processedFrame);
-            break;
-        }
-
-        if (result < 0) {
-            qDebug() << "Failed to get frame from individual sink";
-            logError(result);
-            av_frame_free(&processedFrame);
-            return;
-        }
-
-        // 调整时间戳
-        auto currentTime = av_gettime_relative();
-        int64_t duration = 10 * (currentTime - startTime);
-        processedFrame->pts = av_gettime_relative() * 10 + duration - pauseTime * 10;
-
-        m_encoderFrmQueue->enqueue(processedFrame);
-    }
+    m_encoderFrmQueue->enqueue(frame);
     av_frame_unref(frame);
     av_frame_free(&frame);
 }
 
 void FFAFilter::forwardAudioFrame(AVFrame *frame, int64_t startTime, int64_t pauseTime)
 {
+    Q_UNUSED(startTime);
+    Q_UNUSED(pauseTime);
     if (frame == nullptr) {
         return;
     }
 
-    auto end = av_gettime_relative() * 10;
-    auto duration = (end - startTime);
-    frame->pts = av_gettime_relative() * 10 - duration - pauseTime * 10;
     m_encoderFrmQueue->enqueue(frame);
     av_frame_free(&frame);
+}
+
+void FFAFilter::sendFinish()
+{
+    if (m_encoderFrmQueue) {
+        m_encoderFrmQueue->sendFinish();
+    }
 }
 
 void FFAFilter::setSystemAudioVolume(double volume)

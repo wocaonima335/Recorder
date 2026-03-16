@@ -1,6 +1,7 @@
 #include "ffmuxer.h"
 #include <libavutil/timestamp.h>
 
+#include <cstring>
 #include <QDebug>
 #include <QString>
 
@@ -122,12 +123,29 @@ int FFMuxer::mux(AVPacket *packet) {
     }
   }
 
-  packet->pts = av_rescale_q(packet->pts, srcTimeBase, dstTimeBase);
-  packet->dts = av_rescale_q(packet->dts, srcTimeBase, dstTimeBase);
-  packet->duration = av_rescale_q(packet->duration, srcTimeBase, dstTimeBase);
+  av_packet_rescale_ts(packet, srcTimeBase, dstTimeBase);
 
-  if (packet->pts == AV_NOPTS_VALUE || packet->dts == AV_NOPTS_VALUE ||
-      packet->pts < 0) {
+  if (packet->pts == AV_NOPTS_VALUE && packet->dts != AV_NOPTS_VALUE) {
+    packet->pts = packet->dts;
+  } else if (packet->dts == AV_NOPTS_VALUE && packet->pts != AV_NOPTS_VALUE) {
+    packet->dts = packet->pts;
+  }
+
+  if (packet->pts != AV_NOPTS_VALUE && packet->pts < 0) {
+    packet->pts = 0;
+  }
+  if (packet->dts != AV_NOPTS_VALUE && packet->dts < 0) {
+    packet->dts = 0;
+  }
+  if (packet->duration < 0) {
+    packet->duration = 0;
+  }
+  if (packet->pts != AV_NOPTS_VALUE && packet->dts != AV_NOPTS_VALUE &&
+      packet->dts > packet->pts) {
+    packet->dts = packet->pts;
+  }
+
+  if (packet->pts == AV_NOPTS_VALUE || packet->dts == AV_NOPTS_VALUE) {
     av_ts_make_string(pts_buf, packet->pts);
     av_ts_make_string(dts_buf, packet->dts);
     qDebug().noquote() << "[Mux Drop]" << streamType
@@ -183,7 +201,15 @@ void FFMuxer::writeHeader() {
     return;
   }
 
-  int ret = avformat_write_header(fmtCtx, nullptr);
+  AVDictionary *options = nullptr;
+  const char *formatName = fmtCtx->oformat ? fmtCtx->oformat->name : nullptr;
+  if (format == "mp4" || (formatName && std::strcmp(formatName, "mp4") == 0)) {
+    av_dict_set(&options, "movflags", "+faststart", 0);
+    av_dict_set(&options, "avoid_negative_ts", "make_zero", 0);
+  }
+
+  int ret = avformat_write_header(fmtCtx, &options);
+  av_dict_free(&options);
   if (ret < 0) {
     qDebug().noquote() << "[Muxer] Write Header Fail!";
     printError(ret);

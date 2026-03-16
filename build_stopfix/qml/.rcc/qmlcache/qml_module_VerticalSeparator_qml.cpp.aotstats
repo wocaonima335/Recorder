@@ -1,0 +1,28 @@
+[
+    {
+        "moduleFiles": [
+            {
+                "entries": [
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 18,
+                        "durationMicroseconds": 350,
+                        "errorMessage": "",
+                        "functionName": "top",
+                        "line": 12
+                    },
+                    {
+                        "codegenSuccessfull": true,
+                        "column": 21,
+                        "durationMicroseconds": 127,
+                        "errorMessage": "",
+                        "functionName": "bottom",
+                        "line": 13
+                    }
+                ],
+                "filepath": "D:/Qtprogram/bandicam/build_stopfix/qml/VerticalSeparator.qml"
+            }
+        ],
+        "moduleId": "bandicam(qml_module)"
+    }
+]

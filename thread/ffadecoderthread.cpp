@@ -10,15 +10,8 @@ FFADecoderThread::FFADecoderThread()
 
 FFADecoderThread::~FFADecoderThread()
 {
-    if (aPktQueue) {
-        delete aPktQueue;
-        aPktQueue = nullptr;
-    }
-
-    if (aDecoder) {
-        delete aDecoder;
-        aDecoder = nullptr;
-    }
+    aPktQueue = nullptr;
+    aDecoder = nullptr;
 }
 
 void FFADecoderThread::init(FFADecoder *aDecoder_, FFAPacketQueue *aPktQueue_)
@@ -29,11 +22,27 @@ void FFADecoderThread::init(FFADecoder *aDecoder_, FFAPacketQueue *aPktQueue_)
 
 void FFADecoderThread::wakeAllThread()
 {
-    if (aPktQueue)
-        aPktQueue->wakeAllThread();
+    requestAbort();
+}
 
-    if (aDecoder)
-        aDecoder->wakeAllThreads();
+void FFADecoderThread::requestDrainStop()
+{
+    qDebug() << "[FFADecoderThread] requestDrainStop";
+    if (aDecoder) {
+        aDecoder->requestDrainStop();
+    }
+}
+
+void FFADecoderThread::requestAbort()
+{
+    if (aDecoder) {
+        aDecoder->requestAbort();
+    }
+    m_stop.store(true, std::memory_order_release);
+    if (aPktQueue) {
+        qDebug() << "[FFADecoderThread] close packet queue for abort";
+        aPktQueue->close(MediaQueueCloseReason::RequestedStop);
+    }
 }
 
 void FFADecoderThread::close()
@@ -53,22 +62,29 @@ void FFADecoderThread::run()
 {
     while (!m_stop) {
         stopFlag.store(false, std::memory_order_release);
-        FFPacket *pkt = aPktQueue->dequeue();
-        if (pkt == nullptr) {
-            continue;
+        auto received = aPktQueue->receive();
+        if (received.result == MediaQueueResult::Eof) {
+            qDebug() << "[FFADecoderThread] packet queue finished";
+            aDecoder->decode(nullptr);
+            if (!m_stop.load(std::memory_order_acquire)) {
+                aDecoder->enqueueNull();
+            }
+            break;
         }
+        if (received.result != MediaQueueResult::Ok || received.item == nullptr) {
+            qDebug() << "[FFADecoderThread] receive exit result="
+                     << mediaQueueResultName(received.result);
+            break;
+        }
+        FFPacket *pkt = received.item;
 
         if (pkt->serial != aPktQueue->getSerial()) {
             aPktQueue->flushQueue();
             aDecoder->flushQueue();
             aDecoder->flushDecoder();
+            FFPacketTraits::release(pkt);
         } else {
-            if (pkt->type == NULLP && pkt->packet.data == nullptr) {
-                aDecoder->decode(nullptr);
-                aDecoder->enqueueNull();
-            } else {
-                aDecoder->decode(&pkt->packet);
-            }
+            aDecoder->decode(&pkt->packet);
             FFPacketTraits::release(pkt);
         }
     }

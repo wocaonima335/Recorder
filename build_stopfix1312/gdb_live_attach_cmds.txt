@@ -1,0 +1,7 @@
+set pagination off
+set auto-solib-add off
+set debug-file-directory
+attach 19660
+thread apply all bt 20
+detach
+quit

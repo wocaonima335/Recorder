@@ -8,16 +8,24 @@ public:
     explicit FFAFrameQueue();
     ~FFAFrameQueue();
 
+    MediaQueueReadResult<AVFrame> receive();
     void enqueue(AVFrame *srcFrame);
+    MediaQueueResult sendFinish();
+    void receiveFinish();
     void enqueueNull();
     AVFrame *dequeue();
 
     void wakeAllThread();
     void clearQueue();
     void flushQueue();
-    void close();
+    void close(MediaQueueCloseReason reason = MediaQueueCloseReason::RequestedStop,
+               int errorCode = 0);
     void start();
     bool peekEmpty();
+    bool isFinished() const;
+    bool isClosed() const;
+    MediaQueueCloseReason closeReason() const;
+    int errorCode() const;
 
 private:
     AVFrame *peekQueue();

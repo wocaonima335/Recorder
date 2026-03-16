@@ -19,27 +19,15 @@
 },
 {
   "directory": "D:/Qtprogram/bandicam/build/demuxer",
-  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/demuxer_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\demuxer_module.dir\\demuxer_module_autogen\\mocs_compilation.cpp.obj -c D:\\Qtprogram\\bandicam\\build\\demuxer\\demuxer_module_autogen\\mocs_compilation.cpp",
+  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DQT_GUI_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/demuxer_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\demuxer_module.dir\\demuxer_module_autogen\\mocs_compilation.cpp.obj -c D:\\Qtprogram\\bandicam\\build\\demuxer\\demuxer_module_autogen\\mocs_compilation.cpp",
   "file": "D:/Qtprogram/bandicam/build/demuxer/demuxer_module_autogen/mocs_compilation.cpp",
   "output": "demuxer/CMakeFiles/demuxer_module.dir/demuxer_module_autogen/mocs_compilation.cpp.obj"
 },
 {
   "directory": "D:/Qtprogram/bandicam/build/demuxer",
-  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/demuxer_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\demuxer_module.dir\\demuxer.cpp.obj -c D:\\Qtprogram\\bandicam\\demuxer\\demuxer.cpp",
+  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DQT_GUI_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/demuxer_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\demuxer_module.dir\\demuxer.cpp.obj -c D:\\Qtprogram\\bandicam\\demuxer\\demuxer.cpp",
   "file": "D:/Qtprogram/bandicam/demuxer/demuxer.cpp",
   "output": "demuxer/CMakeFiles/demuxer_module.dir/demuxer.cpp.obj"
-},
-{
-  "directory": "D:/Qtprogram/bandicam/build/qml",
-  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DQT_GUI_LIB -DQT_NETWORK_LIB -DQT_OPENGL_LIB -DQT_QMLINTEGRATION_LIB -DQT_QMLMETA_LIB -DQT_QMLMODELS_LIB -DQT_QMLWORKERSCRIPT_LIB -DQT_QML_LIB -DQT_QUICK_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/qml_module_resources_1.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\qml_module_resources_1.dir\\.qt\\rcc\\qrc_qmake_bandicam_init.cpp.obj -c D:\\Qtprogram\\bandicam\\build\\qml\\.qt\\rcc\\qrc_qmake_bandicam_init.cpp",
-  "file": "D:/Qtprogram/bandicam/build/qml/.qt/rcc/qrc_qmake_bandicam_init.cpp",
-  "output": "qml/CMakeFiles/qml_module_resources_1.dir/.qt/rcc/qrc_qmake_bandicam_init.cpp.obj"
-},
-{
-  "directory": "D:/Qtprogram/bandicam/build/qml",
-  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DQT_GUI_LIB -DQT_NETWORK_LIB -DQT_OPENGL_LIB -DQT_QMLINTEGRATION_LIB -DQT_QMLMETA_LIB -DQT_QMLMODELS_LIB -DQT_QMLWORKERSCRIPT_LIB -DQT_QML_LIB -DQT_QUICK_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/qml_module_resources_2.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\qml_module_resources_2.dir\\.qt\\rcc\\qrc_qml_module_raw_qml_0_init.cpp.obj -c D:\\Qtprogram\\bandicam\\build\\qml\\.qt\\rcc\\qrc_qml_module_raw_qml_0_init.cpp",
-  "file": "D:/Qtprogram/bandicam/build/qml/.qt/rcc/qrc_qml_module_raw_qml_0_init.cpp",
-  "output": "qml/CMakeFiles/qml_module_resources_2.dir/.qt/rcc/qrc_qml_module_raw_qml_0_init.cpp.obj"
 },
 {
   "directory": "D:/Qtprogram/bandicam/build/qml",
@@ -157,6 +145,18 @@
 },
 {
   "directory": "D:/Qtprogram/bandicam/build/qml",
+  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DQT_GUI_LIB -DQT_NETWORK_LIB -DQT_OPENGL_LIB -DQT_QMLINTEGRATION_LIB -DQT_QMLMETA_LIB -DQT_QMLMODELS_LIB -DQT_QMLWORKERSCRIPT_LIB -DQT_QML_LIB -DQT_QUICK_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/qml_module_resources_1.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\qml_module_resources_1.dir\\.qt\\rcc\\qrc_qmake_bandicam_init.cpp.obj -c D:\\Qtprogram\\bandicam\\build\\qml\\.qt\\rcc\\qrc_qmake_bandicam_init.cpp",
+  "file": "D:/Qtprogram/bandicam/build/qml/.qt/rcc/qrc_qmake_bandicam_init.cpp",
+  "output": "qml/CMakeFiles/qml_module_resources_1.dir/.qt/rcc/qrc_qmake_bandicam_init.cpp.obj"
+},
+{
+  "directory": "D:/Qtprogram/bandicam/build/qml",
+  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DQT_GUI_LIB -DQT_NETWORK_LIB -DQT_OPENGL_LIB -DQT_QMLINTEGRATION_LIB -DQT_QMLMETA_LIB -DQT_QMLMODELS_LIB -DQT_QMLWORKERSCRIPT_LIB -DQT_QML_LIB -DQT_QUICK_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/qml_module_resources_2.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\qml_module_resources_2.dir\\.qt\\rcc\\qrc_qml_module_raw_qml_0_init.cpp.obj -c D:\\Qtprogram\\bandicam\\build\\qml\\.qt\\rcc\\qrc_qml_module_raw_qml_0_init.cpp",
+  "file": "D:/Qtprogram/bandicam/build/qml/.qt/rcc/qrc_qml_module_raw_qml_0_init.cpp",
+  "output": "qml/CMakeFiles/qml_module_resources_2.dir/.qt/rcc/qrc_qml_module_raw_qml_0_init.cpp.obj"
+},
+{
+  "directory": "D:/Qtprogram/bandicam/build/qml",
   "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DQT_DEPRECATED_WARNINGS -DQT_NETWORK_LIB -DQT_PLUGIN -DQT_QMLINTEGRATION_LIB -DQT_QML_LIB -DQT_STATICPLUGIN -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/qml_moduleplugin.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\qml_moduleplugin.dir\\qml_moduleplugin_autogen\\mocs_compilation.cpp.obj -c D:\\Qtprogram\\bandicam\\build\\qml\\qml_moduleplugin_autogen\\mocs_compilation.cpp",
   "file": "D:/Qtprogram/bandicam/build/qml/qml_moduleplugin_autogen/mocs_compilation.cpp",
   "output": "qml/CMakeFiles/qml_moduleplugin.dir/qml_moduleplugin_autogen/mocs_compilation.cpp.obj"
@@ -187,15 +187,15 @@
 },
 {
   "directory": "D:/Qtprogram/bandicam/build/queue",
-  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/queue_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\queue_module.dir\\ffvpacketqueue.cpp.obj -c D:\\Qtprogram\\bandicam\\queue\\ffvpacketqueue.cpp",
-  "file": "D:/Qtprogram/bandicam/queue/ffvpacketqueue.cpp",
-  "output": "queue/CMakeFiles/queue_module.dir/ffvpacketqueue.cpp.obj"
+  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/queue_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\queue_module.dir\\recordersyncqueue.cpp.obj -c D:\\Qtprogram\\bandicam\\queue\\recordersyncqueue.cpp",
+  "file": "D:/Qtprogram/bandicam/queue/recordersyncqueue.cpp",
+  "output": "queue/CMakeFiles/queue_module.dir/recordersyncqueue.cpp.obj"
 },
 {
   "directory": "D:/Qtprogram/bandicam/build/queue",
-  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/queue_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\queue_module.dir\\ffeventqueue.cpp.obj -c D:\\Qtprogram\\bandicam\\queue\\ffeventqueue.cpp",
-  "file": "D:/Qtprogram/bandicam/queue/ffeventqueue.cpp",
-  "output": "queue/CMakeFiles/queue_module.dir/ffeventqueue.cpp.obj"
+  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/queue_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\queue_module.dir\\ffvpacketqueue.cpp.obj -c D:\\Qtprogram\\bandicam\\queue\\ffvpacketqueue.cpp",
+  "file": "D:/Qtprogram/bandicam/queue/ffvpacketqueue.cpp",
+  "output": "queue/CMakeFiles/queue_module.dir/ffvpacketqueue.cpp.obj"
 },
 {
   "directory": "D:/Qtprogram/bandicam/build/queue",
@@ -289,12 +289,6 @@
 },
 {
   "directory": "D:/Qtprogram/bandicam/build/event",
-  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/event_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\event_module.dir\\eventfactory.cpp.obj -c D:\\Qtprogram\\bandicam\\event\\eventfactory.cpp",
-  "file": "D:/Qtprogram/bandicam/event/eventfactory.cpp",
-  "output": "event/CMakeFiles/event_module.dir/eventfactory.cpp.obj"
-},
-{
-  "directory": "D:/Qtprogram/bandicam/build/event",
   "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/event_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\event_module.dir\\ffevent.cpp.obj -c D:\\Qtprogram\\bandicam\\event\\ffevent.cpp",
   "file": "D:/Qtprogram/bandicam/event/ffevent.cpp",
   "output": "event/CMakeFiles/event_module.dir/ffevent.cpp.obj"
@@ -304,18 +298,6 @@
   "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/event_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\event_module.dir\\ffopensourceevent.cpp.obj -c D:\\Qtprogram\\bandicam\\event\\ffopensourceevent.cpp",
   "file": "D:/Qtprogram/bandicam/event/ffopensourceevent.cpp",
   "output": "event/CMakeFiles/event_module.dir/ffopensourceevent.cpp.obj"
-},
-{
-  "directory": "D:/Qtprogram/bandicam/build/event",
-  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/event_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\event_module.dir\\ffeventloop.cpp.obj -c D:\\Qtprogram\\bandicam\\event\\ffeventloop.cpp",
-  "file": "D:/Qtprogram/bandicam/event/ffeventloop.cpp",
-  "output": "event/CMakeFiles/event_module.dir/ffeventloop.cpp.obj"
-},
-{
-  "directory": "D:/Qtprogram/bandicam/build/event",
-  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/event_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\event_module.dir\\eventfactorymanager.cpp.obj -c D:\\Qtprogram\\bandicam\\event\\eventfactorymanager.cpp",
-  "file": "D:/Qtprogram/bandicam/event/eventfactorymanager.cpp",
-  "output": "event/CMakeFiles/event_module.dir/eventfactorymanager.cpp.obj"
 },
 {
   "directory": "D:/Qtprogram/bandicam/build/event",
@@ -330,24 +312,6 @@
   "output": "event/CMakeFiles/event_module.dir/ffprocessevent.cpp.obj"
 },
 {
-  "directory": "D:/Qtprogram/bandicam/build/event",
-  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/event_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\event_module.dir\\ffpauseevent.cpp.obj -c D:\\Qtprogram\\bandicam\\event\\ffpauseevent.cpp",
-  "file": "D:/Qtprogram/bandicam/event/ffpauseevent.cpp",
-  "output": "event/CMakeFiles/event_module.dir/ffpauseevent.cpp.obj"
-},
-{
-  "directory": "D:/Qtprogram/bandicam/build/event",
-  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/event_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\event_module.dir\\ffsourcechangeevent.cpp.obj -c D:\\Qtprogram\\bandicam\\event\\ffsourcechangeevent.cpp",
-  "file": "D:/Qtprogram/bandicam/event/ffsourcechangeevent.cpp",
-  "output": "event/CMakeFiles/event_module.dir/ffsourcechangeevent.cpp.obj"
-},
-{
-  "directory": "D:/Qtprogram/bandicam/build/event",
-  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/event_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\event_module.dir\\ffaudiosourcechangeevent.cpp.obj -c D:\\Qtprogram\\bandicam\\event\\ffaudiosourcechangeevent.cpp",
-  "file": "D:/Qtprogram/bandicam/event/ffaudiosourcechangeevent.cpp",
-  "output": "event/CMakeFiles/event_module.dir/ffaudiosourcechangeevent.cpp.obj"
-},
-{
   "directory": "D:/Qtprogram/bandicam/build/thread",
   "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DQT_GUI_LIB -DQT_NETWORK_LIB -DQT_OPENGL_LIB -DQT_QMLINTEGRATION_LIB -DQT_QMLMETA_LIB -DQT_QMLMODELS_LIB -DQT_QMLWORKERSCRIPT_LIB -DQT_QML_LIB -DQT_QUICK_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/thread_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\thread_module.dir\\thread_module_autogen\\mocs_compilation.cpp.obj -c D:\\Qtprogram\\bandicam\\build\\thread\\thread_module_autogen\\mocs_compilation.cpp",
   "file": "D:/Qtprogram/bandicam/build/thread/thread_module_autogen/mocs_compilation.cpp",
@@ -358,12 +322,6 @@
   "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DQT_GUI_LIB -DQT_NETWORK_LIB -DQT_OPENGL_LIB -DQT_QMLINTEGRATION_LIB -DQT_QMLMETA_LIB -DQT_QMLMODELS_LIB -DQT_QMLWORKERSCRIPT_LIB -DQT_QML_LIB -DQT_QUICK_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/thread_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\thread_module.dir\\ffthread.cpp.obj -c D:\\Qtprogram\\bandicam\\thread\\ffthread.cpp",
   "file": "D:/Qtprogram/bandicam/thread/ffthread.cpp",
   "output": "thread/CMakeFiles/thread_module.dir/ffthread.cpp.obj"
-},
-{
-  "directory": "D:/Qtprogram/bandicam/build/thread",
-  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DQT_GUI_LIB -DQT_NETWORK_LIB -DQT_OPENGL_LIB -DQT_QMLINTEGRATION_LIB -DQT_QMLMETA_LIB -DQT_QMLMODELS_LIB -DQT_QMLWORKERSCRIPT_LIB -DQT_QML_LIB -DQT_QUICK_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/thread_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\thread_module.dir\\ffthreadpool.cpp.obj -c D:\\Qtprogram\\bandicam\\thread\\ffthreadpool.cpp",
-  "file": "D:/Qtprogram/bandicam/thread/ffthreadpool.cpp",
-  "output": "thread/CMakeFiles/thread_module.dir/ffthreadpool.cpp.obj"
 },
 {
   "directory": "D:/Qtprogram/bandicam/build/thread",
@@ -430,6 +388,18 @@
   "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DQT_GUI_LIB -DQT_WIDGETS_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/recorder_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\recorder_module.dir\\ffrecoder.cpp.obj -c D:\\Qtprogram\\bandicam\\recorder\\ffrecoder.cpp",
   "file": "D:/Qtprogram/bandicam/recorder/ffrecoder.cpp",
   "output": "recorder/CMakeFiles/recorder_module.dir/ffrecoder.cpp.obj"
+},
+{
+  "directory": "D:/Qtprogram/bandicam/build/recorder",
+  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DQT_GUI_LIB -DQT_WIDGETS_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/recorder_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\recorder_module.dir\\capture_scheduler.cpp.obj -c D:\\Qtprogram\\bandicam\\recorder\\capture_scheduler.cpp",
+  "file": "D:/Qtprogram/bandicam/recorder/capture_scheduler.cpp",
+  "output": "recorder/CMakeFiles/recorder_module.dir/capture_scheduler.cpp.obj"
+},
+{
+  "directory": "D:/Qtprogram/bandicam/build/recorder",
+  "command": "D:\\360Downloads\\QT\\Tools\\mingw1310_64\\bin\\g++.exe -DMINGW_HAS_SECURE_API=1 -DQT_CORE_LIB -DQT_GUI_LIB -DQT_WIDGETS_LIB -DUNICODE -DWIN32 -DWIN64 -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_UNICODE -D_WIN64 @CMakeFiles/recorder_module.dir/includes_CXX.rsp -g -std=gnu++17 -o CMakeFiles\\recorder_module.dir\\capture_session.cpp.obj -c D:\\Qtprogram\\bandicam\\recorder\\capture_session.cpp",
+  "file": "D:/Qtprogram/bandicam/recorder/capture_session.cpp",
+  "output": "recorder/CMakeFiles/recorder_module.dir/capture_session.cpp.obj"
 },
 {
   "directory": "D:/Qtprogram/bandicam/build/recorder",

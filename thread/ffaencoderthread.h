@@ -16,6 +16,7 @@ class FFAEncoder;
 class FFAFrameQueue;
 class FFMuxer;
 class FFAFilter;
+class RecorderSyncQueue;
 
 class FFAEncoderThread : public FFThread
 {
@@ -23,8 +24,14 @@ public:
     FFAEncoderThread();
     virtual ~FFAEncoderThread() override;
 
-    void init(FFAFilter *aFilter_, FFAEncoder *aEncoder_, FFMuxer *muxer_, FFAFrameQueue *frmQueue_);
+    void init(FFAFilter *aFilter_,
+              FFAEncoder *aEncoder_,
+              FFMuxer *muxer_,
+              FFAFrameQueue *frmQueue_,
+              RecorderSyncQueue *syncQueue_);
 
+    void requestDrainStop();
+    void requestAbort();
     void close();
     void wakeAllThread();
     void setStartTimeUs(int64_t us) { start_time_us = us; }
@@ -36,6 +43,7 @@ protected:
 
 private:
     void initEncoder(AVFrame *frame);
+    void drainReadyAudioFrames();
 
 private:
     FFAEncoder *aEncoder = nullptr;
@@ -44,12 +52,13 @@ private:
     AVRational audioTimeBase = {0, 1};
     int streamIndex = -1;
     FFAFilter *aFilter = nullptr;
+    RecorderSyncQueue *syncQueue = nullptr;
     int64_t start_time_us = 0;
-    int64_t last_apts = 0;
+    int64_t last_apts = AV_NOPTS_VALUE;
+    int64_t next_apts = AV_NOPTS_VALUE;
     std::atomic<bool> paused{false};
     int64_t pause_start_us{0};
     int64_t pause_accum_us{0};
-    bool first_after_resume{false}; // 音频不需要关键帧，这里仅保留结构一致性
     std::mutex pause_mutex;
     std::condition_variable pause_cv;
 };

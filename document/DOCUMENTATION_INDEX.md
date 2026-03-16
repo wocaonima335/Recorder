@@ -1,438 +1,253 @@
-# Bandicam 复用优化文档索引
+# Bandicam 全量文档索引
 
-> 本项目已针对音视频复用模块进行了详细的技术分析，对标 FFmpeg 官方实现，并生成了完整的优化方案。
-> 以下是所有文档的组织索引。
-
----
-
-## 📚 文档总览
-
-### 🎯 快速入门（5-10 分钟）
-
-**选择你的角色**：
-
-- **👨‍💼 产品/项目经理** → 阅读：
-
-  1. [ANALYSIS_REPORT.md](#analysis_report) - 5 分钟快速了解
-  2. "成本-收益分析"部分
-  3. [MUXER_OPTIMIZATION_EXECUTIVE_SUMMARY.md](#executive_summary) - 决策要点
-
-- **👨‍💻 开发工程师** → 阅读：
-
-  1. [MUXER_QUICK_REFERENCE.md](#quick_reference) - 快速查阅（2 分钟）
-  2. [MUXER_IMPLEMENTATION_GUIDE.md](#implementation_guide) - 代码框架（10 分钟）
-  3. 按优先级实施 Phase 1-3
-
-- **👨‍🔬 架构师/Tech Lead** → 阅读：
-
-  1. [ANALYSIS_REPORT.md](#analysis_report) - 全面分析（20 分钟）
-  2. [MUXER_OPTIMIZATION_ANALYSIS.md](#optimization_analysis) - 深度技术分析（30 分钟）
-  3. [MUXER_COMPARISON_SUMMARY.md](#comparison_summary) - 对标总结（15 分钟）
-
-- **🤖 AI 编程助手** → 参考：
-  1. [.github/copilot-instructions.md](#copilot_instructions) - 开发指南
-  2. [MUXER_IMPLEMENTATION_GUIDE.md](#implementation_guide) - 代码方案
+> 本索引用于统一归档 `document/` 目录下的规划文档、问题复盘、阶段任务包、规范清单、专题分析和交付资料。  
+> 如果你想快速找到“某一轮改了什么、为什么改、如何验证”，建议先看“问题复盘”和“阶段落地”两个分区。
 
 ---
 
-## 📖 详细文档说明
+## 1. 快速入口
 
-<a name="analysis_report"></a>
+### 1.1 最近最值得优先阅读
 
-### 1. ANALYSIS_REPORT.md
+1. `document/屏幕预览与播放首帧冻结问题复盘.md`
+   - 屏幕预览首帧冻结、录制文件首帧冻结的根因、修复与验证闭环。
 
-**最终分析报告** | 综合性文档
+2. `document/暂停恢复时间戳修复复盘.md`
+   - `pause / resume` 后音视频时间戳异常的根因、修复与输出文件验证闭环。
 
-**内容**：
+3. `document/第一轮修改总结-Phase0-Phase1.md`
+   - 第一轮重构落地的整体修改内容、原因和阶段收益。
 
-- 核心发现总结
-- 5 大问题诊断（优先级排序）
-- 对比表（完整）
-- 成本-收益分析
-- 推荐实施计划
-- 最终建议
+4. `document/Phase 2 统一边队列协议落地总结.md`
+   - Phase 2 主链核心落地总结，聚焦统一边队列协议、finish/close 语义与回归结果。
 
-**适用于**：决策者、全面了解需求者
+5. `document/第二轮收口任务包-Phase2-Phase3.md`
+   - 第二轮收口工作的任务清单和后续推进方向。
 
-**阅读时间**：20-30 分钟
+6. `document/Phase 3 FilterNode 落地总结.md`
+   - Phase 3 当前轮次的结构收口总结，聚焦 FilterNode 真节点化与旧控制旁路清理。
 
-**关键部分**：
+7. `document/当前项目架构与近期修改简报.md`
+   - 面向接手者的项目总览，快速解释当前架构、主链实现与最近几轮修改。
 
-- "核心发现" → 快速理解当前状态
-- "成本-收益分析" → 评估投入产出
-- "推荐实施计划" → 了解时间表
+### 1.2 按角色选择阅读路径
 
----
+- **如果你要先理解最近修了什么**
+  - `document/屏幕预览与播放首帧冻结问题复盘.md`
+  - `document/暂停恢复时间戳修复复盘.md`
+  - `document/第一轮修改总结-Phase0-Phase1.md`
+  - `document/Phase 2 统一边队列协议落地总结.md`
+  - `document/Phase 3 FilterNode 落地总结.md`
+  - `document/当前项目架构与近期修改简报.md`
 
-<a name="optimization_analysis"></a>
+- **如果你要继续推进录制主链路重构**
+  - `document/fftools 对照版重构蓝图.md`
+  - `document/fftools 对照版可执行任务清单.md`
+  - `document/第一轮落地任务包-Phase0-Phase1.md`
+  - `document/Phase 2 统一边队列协议落地总结.md`
+  - `document/第二轮收口任务包-Phase2-Phase3.md`
 
-### 2. MUXER_OPTIMIZATION_ANALYSIS.md
+- **如果你要回归或排查 stop/start 类问题**
+  - `document/录制主链路回归清单-Phase0.md`
+  - `document/队列哨兵使用规范.md`
+  - `document/所有权矩阵-Phase0.md`
 
-**深度技术分析** | 理论和分析
-
-**内容**：
-
-- 架构层面对比（FFmpeg vs Bandicam）
-- 时间戳处理三层防护机制
-- 同步机制对比
-- 数据包生命周期
-- 5 大问题详细说明（含代码示例）
-- 分阶段优化路线
-- 参考实现框架
-
-**适用于**：技术深度分析，理论学习
-
-**阅读时间**：30-45 分钟
-
-**关键部分**：
-
-- "二、时间戳处理对比" → 理解为什么需要修正
-- "五、问题与改进建议" → 具体改进方案
-- "六、分阶段优化路线" → 优先级决策
+- **如果你要理解早期 muxer / FFmpeg 对标分析**
+  - `document/ANALYSIS_REPORT.md`
+  - `document/MUXER_OPTIMIZATION_ANALYSIS.md`
+  - `document/MUXER_IMPLEMENTATION_GUIDE.md`
+  - `document/MUXER_COMPARISON_SUMMARY.md`
 
 ---
 
-<a name="comparison_summary"></a>
+## 2. 问题复盘
 
-### 3. MUXER_COMPARISON_SUMMARY.md
+这一组文档是“单问题闭环复盘”，重点回答：
 
-**对标总结** | 差异和路线图
+- 现象是什么
+- 为什么容易误判
+- 最终根因是什么
+- 证据链如何闭环
+- 代码如何修
+- 修完怎么验
 
-**内容**：
+### 2.1 首帧冻结类
 
-- 核心数据对比表
-- 关键差异分析（6 个维度）
-- 分优先级实现路线
-- 测试计划
-- 集成清单
-- 预期收益
+- `document/屏幕预览与播放首帧冻结问题复盘.md`
+  - 归档了“屏幕预览首帧冻结”和“录制文件播放首帧冻结”的统一根因与修复过程。
 
-**适用于**：快速了解差异，决策优先级
+### 2.2 暂停恢复时间戳类
 
-**阅读时间**：15-20 分钟
-
-**关键部分**：
-
-- "一、核心数据对比表" → 一目了然
-- "二、关键差异分析" → 深度对比
-- "四、预期收益总结" → 了解改进效果
+- `document/暂停恢复时间戳修复复盘.md`
+  - 归档了 `pause / resume` 后音频时间戳回退、`non monotonically increasing dts` 等问题的定位与修复。
 
 ---
 
-<a name="implementation_guide"></a>
+## 3. 阶段落地与任务包
 
-### 4. MUXER_IMPLEMENTATION_GUIDE.md
+这一组文档描述“某一轮准备做什么”和“某一轮实际改了什么”。
 
-**实现方案** | 代码框架和具体实现
+### 3.1 任务包 / 计划
 
-**内容**：
+- `document/第一轮落地任务包-Phase0-Phase1.md`
+  - 第一轮落地任务包，聚焦 Phase 0 + Phase 1。
 
-- FFMuxer 升级方案（Header 和实现）
-- 4 个关键函数的完整代码
-- FFMuxerThread 优化方案
-- 实现清单（完整）
-- 代码注释和说明
+- `document/第二轮收口任务包-Phase2-Phase3.md`
+  - 第二轮收口任务包，聚焦 Phase 2 + Phase 3 的收口问题。
 
-**适用于**：直接用于编码，参考实现
+### 3.2 阶段总结
 
-**阅读时间**：25-35 分钟
+- `document/第一轮修改总结-Phase0-Phase1.md`
+  - 第一轮已经落地的修改内容、修改原因、阶段收益与未完全解决的问题。
 
-**关键部分**：
+- `document/Phase 2 统一边队列协议落地总结.md`
+  - Phase 2 主链核心改造成果、统一边协议语义、验证结果与当前边界。
 
-- "一、FFMuxer 升级方案" → 完整 Header 设计
-- "建议的新实现" → 复制粘贴即用的代码
-- "实现清单" → 打勾验收
+- `document/Phase 3 FilterNode 落地总结.md`
+  - Phase 3 当前轮次的 FilterNode 真节点化、控制旁路清理与回归结果总结。
 
----
-
-<a name="quick_reference"></a>
-
-### 5. MUXER_QUICK_REFERENCE.md
-
-**快速参考卡** | 日常查阅工具
-
-**内容**：
-
-- 一页总结（问题、路线、代码）
-- 4 个核心代码框架
-- 实现检查清单
-- 快速验证命令
-- 性能预期
-- 常见问题快答
-- 优先级决策树
-
-**适用于**：日常开发查阅，快速参考
-
-**阅读时间**：5-10 分钟（首次），1-2 分钟（查阅）
-
-**关键部分**：
-
-- "🔧 核心代码框架" → 快速复制代码
-- "✅ 实现检查清单" → 逐项验收
-- "🧪 快速验证" → 测试命令
+- `document/当前项目架构与近期修改简报.md`
+  - 面向接手者的项目总览，帮助快速理解当前控制链、媒体主链与最近几轮修改。
 
 ---
 
-<a name="executive_summary"></a>
+## 4. 重构蓝图与对标规划
 
-### 6. MUXER_OPTIMIZATION_EXECUTIVE_SUMMARY.md
+这一组文档描述“为什么要按 FFmpeg / fftools 思路重构”和“如何拆成可执行清单”。
 
-**执行摘要** | 项目经理视角
+- `document/fftools 对照版重构蓝图.md`
+  - 以 `fftools` 为参照的重构蓝图。
 
-**内容**：
+- `document/fftools 对照版可执行任务清单.md`
+  - 在蓝图基础上拆解出的执行清单。
 
-- 分析结果一览
-- 核心发现（优势/短板）
-- 优化建议优先级（分 Phase）
-- Phase 1-3 详细说明（含代码框架）
-- 实现检查清单
-- 测试验证方案
-- 成本-收益分析表
-- 预期改进指标
-- 建议实施计划
-- 常见问题解答
+- `document/ANALYSIS_REPORT.md`
+  - 复用模块对标 FFmpeg 官方实现的综合分析报告。
 
-**适用于**：项目经理、决策者、团队管理
+- `document/MUXER_OPTIMIZATION_ANALYSIS.md`
+  - 复用优化的深度技术分析。
 
-**阅读时间**：15-20 分钟
+- `document/MUXER_OPTIMIZATION_EXECUTIVE_SUMMARY.md`
+  - 复用优化的执行摘要。
 
-**关键部分**：
+- `document/MUXER_COMPARISON_SUMMARY.md`
+  - Bandicam 与 FFmpeg 官方复用实现的对标总结。
 
-- "🎯 核心发现" → 问题诊断
-- "🛠️ 优化建议优先级" → 分阶段规划
-- "💰 成本-收益分析" → 投资决策
-- "🚀 建议实施计划" → 时间表
+- `document/MUXER_IMPLEMENTATION_GUIDE.md`
+  - FFMuxer / FFMuxerThread 优化实现方案。
 
----
+- `document/MUXER_QUICK_REFERENCE.md`
+  - 复用优化快速参考卡。
 
-<a name="copilot_instructions"></a>
-
-### 7. .github/copilot-instructions.md
-
-**AI 开发指南** | 已更新
-
-**新增内容**：
-
-- Muxer 优化路线图
-- Phase 1-3 改进说明
-- 参考文档链接
-
-**适用于**：AI 编程助手上下文
+- `document/ffmpeg_mux.c`
+  - 参考用的 FFmpeg mux 相关源码材料。
 
 ---
 
-## 🗺️ 文档关系图
+## 5. 主链路规范与回归资料
 
-```
-ANALYSIS_REPORT.md （最终报告，总览）
-├─ 决策者路线 → EXECUTIVE_SUMMARY.md
-├─ 开发者路线 → QUICK_REFERENCE.md → IMPLEMENTATION_GUIDE.md
-├─ 架构师路线 → OPTIMIZATION_ANALYSIS.md
-└─ 对标路线 → COMPARISON_SUMMARY.md
+这一组文档用于支撑 stop/start、会话边界、队列哨兵和阶段回归。
 
-.github/copilot-instructions.md （AI 上下文）
-├─ 参考 → IMPLEMENTATION_GUIDE.md
-└─ 参考 → COMPARISON_SUMMARY.md
-```
+- `document/录制主链路回归清单-Phase0.md`
+  - 录制主链路回归项清单。
 
----
+- `document/所有权矩阵-Phase0.md`
+  - 线程、队列、会话、上下文等对象的所有权矩阵。
 
-## 🎯 按场景选择文档
-
-### 场景 1：我是管理者，想了解项目状态
-
-**时间**：15 分钟
-
-1. 读 ANALYSIS_REPORT.md 的"核心发现"（5 分钟）
-2. 读 ANALYSIS_REPORT.md 的"成本-收益分析"（5 分钟）
-3. 读 ANALYSIS_REPORT.md 的"推荐实施计划"（5 分钟）
-
-**决策**：是否按计划投入资源进行 Phase 1 + Phase 2？
+- `document/队列哨兵使用规范.md`
+  - 队列哨兵的投递、消费、清理规则。
 
 ---
 
-### 场景 2：我是开发者，要实现优化方案
+## 6. 音频与可视化专题
 
-**时间**：2-3 小时（阅读）+ 4-6 小时（开发）
+### 6.1 FFplay / 音频机制分析
 
-1. 读 MUXER_QUICK_REFERENCE.md（5 分钟，快速上手）
-2. 读 MUXER_IMPLEMENTATION_GUIDE.md（30 分钟，理解完整方案）
-3. 按照代码框架，分步实现（2-3 小时）
-4. 用 MUXER_QUICK_REFERENCE.md 的验证命令测试（30 分钟）
-5. 对照 MUXER_QUICK_REFERENCE.md 的检查清单验收（15 分钟）
+- `document/ffplay音频音量控制分析.md`
+  - FFplay 音频音量调节与显示机制分析。
 
-**交付**：通过所有检查清单，生成可用的改进版本
+### 6.2 音频可视化专题
 
----
+- `document/AUDIO_VISUALIZER_DOC_INDEX.md`
+  - 音频可视化专题入口索引。
 
-### 场景 3：我是架构师，要评估技术方案
+- `document/AUDIO_VISUALIZER_ARCHITECTURE.md`
+  - 音频可视化系统设计文档。
 
-**时间**：1-2 小时
+- `document/AUDIO_VISUALIZER_IMPLEMENTATION.md`
+  - `FFAudioSampler` 集成代码示例。
 
-1. 读 ANALYSIS_REPORT.md（30 分钟，全面了解）
-2. 读 MUXER_OPTIMIZATION_ANALYSIS.md（30-45 分钟，深度分析）
-3. 读 MUXER_COMPARISON_SUMMARY.md（15-20 分钟，差异对标）
-4. 审阅 MUXER_IMPLEMENTATION_GUIDE.md 的代码框架（15 分钟）
+- `document/AUDIO_VISUALIZER_INTEGRATION_GUIDE.md`
+  - 音频可视化完整实现指南。
 
-**产出**：架构师意见和建议
+- `document/AUDIO_VISUALIZER_QUICK_REFERENCE.md`
+  - 音频可视化快速参考卡。
 
----
+- `document/AUDIO_VISUALIZER_FINAL_SUMMARY.md`
+  - 音频可视化实现最终总结。
 
-### 场景 4：我要快速查阅某个问题的解决方案
+- `document/DELIVERY_CHECKLIST.md`
+  - 音频可视化交付清单。
 
-**时间**：2-5 分钟
-
-使用 MUXER_QUICK_REFERENCE.md：
-
-- "问题诊断" 表 → 定位问题
-- "核心代码框架" → 查看代码
-- "常见问题快答" → 查看答案
-- "优先级决策树" → 做决策
+- `document/TASK_COMPLETION_SUMMARY.md`
+  - 音频可视化任务完成总结。
 
 ---
 
-### 场景 5：AI 助手要帮助开发
+## 7. 交付与总览资料
 
-**参考**：
+- `document/PROJECT_COMPLETION_REPORT.md`
+  - 早期复用模块优化分析完成报告。
 
-- `.github/copilot-instructions.md` → Muxer 优化路线
-- `MUXER_IMPLEMENTATION_GUIDE.md` → 完整实现方案
-
----
-
-## 📊 文档索引表
-
-| 文档                                    | 长度 | 难度 | 适用角色    | 首次阅读 | 重读  | 查阅   |
-| --------------------------------------- | ---- | ---- | ----------- | -------- | ----- | ------ |
-| ANALYSIS_REPORT.md                      | 长   | 中   | PM/决策者   | 20min    | 5min  | 按需   |
-| MUXER_OPTIMIZATION_ANALYSIS.md          | 长   | 高   | 架构师/高级 | 45min    | 15min | 按需   |
-| MUXER_COMPARISON_SUMMARY.md             | 中   | 中   | 技术决策    | 20min    | 10min | 按需   |
-| MUXER_IMPLEMENTATION_GUIDE.md           | 长   | 高   | 开发者      | 30min    | 10min | 频繁   |
-| MUXER_QUICK_REFERENCE.md                | 短   | 低   | 所有开发    | 10min    | 2min  | 很频繁 |
-| MUXER_OPTIMIZATION_EXECUTIVE_SUMMARY.md | 中   | 低   | PM/管理     | 20min    | 5min  | 按需   |
-| .github/copilot-instructions.md         | 短   | 低   | AI 助手     | 5min     | 2min  | 每次   |
+- `document/README.md`
+  - 文档目录附带的项目说明入口。
 
 ---
 
-## 🚀 快速开始路径
+## 8. 建议维护规则
 
-### 路径 A：决策评估（20 分钟）
+后续新增文档时，建议按下面规则归档：
 
-```
-START → ANALYSIS_REPORT.md (核心发现 + 成本-收益)
-      → 决策：投入资源？YES/NO
-      → END
-```
+1. **单问题闭环**  
+   - 放到“问题复盘”分区  
+   - 命名优先使用：`<问题名>复盘.md`
 
-### 路径 B：开发实施（首次 3 小时）
+2. **阶段计划 / 阶段总结**  
+   - 放到“阶段落地与任务包”分区  
+   - 命名优先使用：`<轮次/阶段><任务包/总结>.md`
 
-```
-START → MUXER_QUICK_REFERENCE.md (5 分钟)
-      → MUXER_IMPLEMENTATION_GUIDE.md (30 分钟)
-      → 开发 Phase 1 (2-3 小时)
-      → 测试 (30 分钟)
-      → 验收清单 (15 分钟)
-      → END
-```
+3. **架构方案 / 对标分析 / 快速参考**  
+   - 放到“重构蓝图与对标规划”或对应专题分区
 
-### 路径 C：架构评审（1.5 小时）
-
-```
-START → ANALYSIS_REPORT.md (30 分钟)
-      → MUXER_OPTIMIZATION_ANALYSIS.md (45 分钟)
-      → 代码审阅 (15 分钟)
-      → 出具意见 → END
-```
-
-### 路径 D：日常查阅
-
-```
-START → MUXER_QUICK_REFERENCE.md
-      → 查找答案 → END (2 分钟)
-```
+4. **规范、矩阵、回归清单**  
+   - 放到“主链路规范与回归资料”分区
 
 ---
 
-## 💡 阅读技巧
+## 9. 当前最推荐的阅读顺序
 
-### 如果时间充裕（1+ 小时）
+如果你是第一次接手当前这条录制链路，建议按这个顺序读：
 
-按推荐顺序阅读全部文档，建立完整理解
+1. `document/屏幕预览与播放首帧冻结问题复盘.md`
+2. `document/暂停恢复时间戳修复复盘.md`
+3. `document/第一轮修改总结-Phase0-Phase1.md`
+4. `document/Phase 2 统一边队列协议落地总结.md`
+5. `document/Phase 3 FilterNode 落地总结.md`
+6. `document/当前项目架构与近期修改简报.md`
+7. `document/录制主链路回归清单-Phase0.md`
+8. `document/队列哨兵使用规范.md`
+9. `document/fftools 对照版重构蓝图.md`
+10. `document/fftools 对照版可执行任务清单.md`
 
-### 如果时间有限（< 30 分钟）
+这样可以先建立：
 
-1. 先读 ANALYSIS_REPORT.md 的"核心发现"
-2. 再读对应角色的推荐文档
-3. 其他文档按需查阅
+- 最近问题是怎么修的；
+- 当前主链路的风险点在哪里；
+- 下一步继续重构时应该沿哪条路线推进。
 
-### 如果只想快速查阅
-
-直接用 MUXER_QUICK_REFERENCE.md（2-5 分钟查到答案）
-
-### 如果要深度学习
-
-按照架构师路径（1-2 小时）系统学习
-
----
-
-## ✅ 验收清单
-
-阅读本索引后，你应该能够：
-
-- [ ] 了解 Bandicam 复用模块的当前问题
-- [ ] 理解与 FFmpeg 官方的关键差异
-- [ ] 知道优化的优先级和路线图
-- [ ] 快速找到任何问题的答案
-- [ ] 按计划实施改进
-
----
-
-## 📞 快速导航
-
-**"我想..."** → **"应该读..."**
-
-| 我想...              | 应该读...                                    |
-| -------------------- | -------------------------------------------- |
-| 快速了解现状         | ANALYSIS_REPORT.md                           |
-| 做决策               | EXECUTIVE_SUMMARY.md                         |
-| 开始编码             | QUICK_REFERENCE.md + IMPLEMENTATION_GUIDE.md |
-| 深度理解             | OPTIMIZATION_ANALYSIS.md                     |
-| 对标评估             | COMPARISON_SUMMARY.md                        |
-| 查询某个功能         | QUICK_REFERENCE.md                           |
-| 审查代码             | IMPLEMENTATION_GUIDE.md                      |
-| 学习 FFmpeg 最佳实践 | OPTIMIZATION_ANALYSIS.md                     |
-
----
-
-## 📈 预期收益
-
-阅读本文档集后，你将获得：
-
-✅ **清晰的问题诊断** - 5 大关键问题优先级排序  
-✅ **完整的解决方案** - 代码框架 + 实现指南  
-✅ **科学的优先级** - Phase 1-3 分阶段规划  
-✅ **可量化的收益** - 成本-收益表和性能指标  
-✅ **可执行的计划** - 详细的实施时间表  
-✅ **完善的验证方法** - 测试命令和检查清单  
-✅ **参考的代码范例** - 可直接使用的实现  
-✅ **最佳实践学习** - 对标 FFmpeg 官方标准
-
----
-
-## 🎯 最终建议
-
-1. **第一步**：所有团队成员读 ANALYSIS_REPORT.md（理解现状）
-2. **第二步**：决策者阅读 EXECUTIVE_SUMMARY.md（做投资决策）
-3. **第三步**：开发者学习 IMPLEMENTATION_GUIDE.md（准备实施）
-4. **第四步**：按计划执行 Phase 1 + Phase 2
-5. **日常**：用 QUICK_REFERENCE.md 作为开发速查手册
-
----
-
-**文档最后更新**：2025 年 11 月 30 日  
-**状态**：✅ 完整，可直接使用  
-**版本**：1.0
-
----
-
-如有任何疑问，请参考对应文档的详细内容。祝项目顺利！🚀
+## 10. 2026-03-15 新增归档
+- `document/Phase 4 RecorderSyncQueue 长录制动态场景修复复盘.md`
+  - 记录 Phase 4 在长录制动态场景下的失败链、根因、stop EOF/drain 协议收口与最终验收结果。
+## 11. 2026-03-16 新增归档
+- `document/录制 stop 路径 drain-abort 双语义接口复盘.md`
+  - 记录 `demuxer / decoder / encoder` 三层如何补齐 `graceful drain` 与 `abort` 双语义接口、为什么第一次落地会短暂卡在 demux drain，以及最终如何重新打通 stop/start 与 pause/resume 回归。

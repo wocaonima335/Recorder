@@ -1,8 +1,6 @@
 qt_add_library(thread_module STATIC
     ffthread.cpp
     ffthread.h
-    ffthreadpool.h
-    ffthreadpool.cpp
     ffdemuxerthread.h
     ffdemuxerthread.cpp
     ffadecoderthread.h
@@ -27,6 +25,7 @@ target_link_libraries(thread_module
     ${FFMPEG_LIBRARIES}
     queue_module
     opengl_module
+    event_module
     decoder_module)
 
 target_include_directories(thread_module PRIVATE

@@ -157,6 +157,7 @@ preinstall/fast:
 
 # clear depends
 depend:
+	cd /d D:\Qtprogram\bandicam\build && $(CMAKE_COMMAND) -P D:\Qtprogram\bandicam\build\CMakeFiles\VerifyGlobs.cmake
 	cd /d D:\Qtprogram\bandicam\build && $(CMAKE_COMMAND) -S$(CMAKE_SOURCE_DIR) -B$(CMAKE_BINARY_DIR) --check-build-system CMakeFiles\Makefile.cmake 1
 .PHONY : depend
 
@@ -250,30 +251,6 @@ ffapacketqueue.cpp.s:
 	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f queue\CMakeFiles\queue_module.dir\build.make queue/CMakeFiles/queue_module.dir/ffapacketqueue.cpp.s
 .PHONY : ffapacketqueue.cpp.s
 
-ffeventqueue.obj: ffeventqueue.cpp.obj
-.PHONY : ffeventqueue.obj
-
-# target to build an object file
-ffeventqueue.cpp.obj:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f queue\CMakeFiles\queue_module.dir\build.make queue/CMakeFiles/queue_module.dir/ffeventqueue.cpp.obj
-.PHONY : ffeventqueue.cpp.obj
-
-ffeventqueue.i: ffeventqueue.cpp.i
-.PHONY : ffeventqueue.i
-
-# target to preprocess a source file
-ffeventqueue.cpp.i:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f queue\CMakeFiles\queue_module.dir\build.make queue/CMakeFiles/queue_module.dir/ffeventqueue.cpp.i
-.PHONY : ffeventqueue.cpp.i
-
-ffeventqueue.s: ffeventqueue.cpp.s
-.PHONY : ffeventqueue.s
-
-# target to generate assembly for a file
-ffeventqueue.cpp.s:
-	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f queue\CMakeFiles\queue_module.dir\build.make queue/CMakeFiles/queue_module.dir/ffeventqueue.cpp.s
-.PHONY : ffeventqueue.cpp.s
-
 ffvframequeue.obj: ffvframequeue.cpp.obj
 .PHONY : ffvframequeue.obj
 
@@ -346,6 +323,30 @@ queue_module_autogen/mocs_compilation.cpp.s:
 	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f queue\CMakeFiles\queue_module.dir\build.make queue/CMakeFiles/queue_module.dir/queue_module_autogen/mocs_compilation.cpp.s
 .PHONY : queue_module_autogen/mocs_compilation.cpp.s
 
+recordersyncqueue.obj: recordersyncqueue.cpp.obj
+.PHONY : recordersyncqueue.obj
+
+# target to build an object file
+recordersyncqueue.cpp.obj:
+	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f queue\CMakeFiles\queue_module.dir\build.make queue/CMakeFiles/queue_module.dir/recordersyncqueue.cpp.obj
+.PHONY : recordersyncqueue.cpp.obj
+
+recordersyncqueue.i: recordersyncqueue.cpp.i
+.PHONY : recordersyncqueue.i
+
+# target to preprocess a source file
+recordersyncqueue.cpp.i:
+	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f queue\CMakeFiles\queue_module.dir\build.make queue/CMakeFiles/queue_module.dir/recordersyncqueue.cpp.i
+.PHONY : recordersyncqueue.cpp.i
+
+recordersyncqueue.s: recordersyncqueue.cpp.s
+.PHONY : recordersyncqueue.s
+
+# target to generate assembly for a file
+recordersyncqueue.cpp.s:
+	cd /d D:\Qtprogram\bandicam\build && $(MAKE) $(MAKESILENT) -f queue\CMakeFiles\queue_module.dir\build.make queue/CMakeFiles/queue_module.dir/recordersyncqueue.cpp.s
+.PHONY : recordersyncqueue.cpp.s
+
 # Help Target
 help:
 	@echo The following are some of the valid targets for this Makefile:
@@ -367,9 +368,6 @@ help:
 	@echo ... ffapacketqueue.obj
 	@echo ... ffapacketqueue.i
 	@echo ... ffapacketqueue.s
-	@echo ... ffeventqueue.obj
-	@echo ... ffeventqueue.i
-	@echo ... ffeventqueue.s
 	@echo ... ffvframequeue.obj
 	@echo ... ffvframequeue.i
 	@echo ... ffvframequeue.s
@@ -379,6 +377,9 @@ help:
 	@echo ... queue_module_autogen/mocs_compilation.obj
 	@echo ... queue_module_autogen/mocs_compilation.i
 	@echo ... queue_module_autogen/mocs_compilation.s
+	@echo ... recordersyncqueue.obj
+	@echo ... recordersyncqueue.i
+	@echo ... recordersyncqueue.s
 .PHONY : help
 
 
@@ -390,6 +391,7 @@ help:
 # No rule that depends on this can have commands that come from listfiles
 # because they might be regenerated.
 cmake_check_build_system:
+	cd /d D:\Qtprogram\bandicam\build && $(CMAKE_COMMAND) -P D:\Qtprogram\bandicam\build\CMakeFiles\VerifyGlobs.cmake
 	cd /d D:\Qtprogram\bandicam\build && $(CMAKE_COMMAND) -S$(CMAKE_SOURCE_DIR) -B$(CMAKE_BINARY_DIR) --check-build-system CMakeFiles\Makefile.cmake 0
 .PHONY : cmake_check_build_system
 

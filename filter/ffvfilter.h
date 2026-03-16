@@ -35,6 +35,7 @@ public:
     enum AVMediaType getMediaType();
     void setOverLayPos(int x, int y, int w, int h);
     void sendEncodeFrame(AVFrame *frame);
+    void sendFinish();
 
 private:
     void initFilter(AVCodecContext *codecCtx_, AVStream *stream_);

@@ -1,0 +1,3 @@
+﻿id,task,owner,write_scope,read_scope,depends_on,verify,status,notes,evidence
+collab1-1,定位屏幕预览首帧冻结的代码路径与可能原因,agent_preview,NONE,"render/;recorder/;qml/;main.cpp",,rg/阅读代码,doing,优先查 preview 渲染链路与帧更新机制,
+collab1-2,定位录制文件在系统默认播放器首帧冻结的封装/时间戳/关键帧问题,agent_playback,NONE,"encoder/;muxer/;recorder/;demuxer/;decoder/",,rg/阅读代码,doing,优先查 PTS/DTS/关键帧/头部写入,
