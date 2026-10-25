@@ -15,6 +15,7 @@ target_link_libraries(recorder_module PRIVATE
         Qt6::Core
         Qt6::Widgets
         Qt6::Gui
+        capture_module
         ${FFMPEG_LIBRARIES}
         queue_module
         muxer_module

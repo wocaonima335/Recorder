@@ -76,6 +76,11 @@ void openSourceByControl(bool useScreen)
   FFRecorder::getInstance().captureScheduler().changeVideoSource(useScreen);
 }
 
+void openAudioByControl(bool useSystemAudio)
+{
+  FFRecorder::getInstance().captureScheduler().changeAudioSource(useSystemAudio);
+}
+
 void runAutoScenario(QObject *root)
 {
   const QString scenario =
@@ -177,6 +182,14 @@ void runAutoScenario(QObject *root)
   } else if (scenario == "start_then_stop") {
     schedule(200, [] { startRecording(); });
     schedule(1200, [] { stopRecording(); });
+  } else if (scenario == "select_system_then_start_stop") {
+    schedule(100, [root] { QMetaObject::invokeMethod(root, "openSystemAudio"); });
+    schedule(300, [] { startRecording(); });
+    schedule(1800, [] { stopRecording(); });
+  } else if (scenario == "select_microphone_then_start_stop") {
+    schedule(100, [root] { QMetaObject::invokeMethod(root, "openMicrophone"); });
+    schedule(300, [] { startRecording(); });
+    schedule(1800, [] { stopRecording(); });
   } else if (scenario == "start_wait5_stop") {
     schedule(200, [] { startRecording(); });
     scheduleWhenState(CaptureSchedulerState::Running,
@@ -354,6 +367,8 @@ public slots:
   void onReadyRecording() { readyRecording(); }
   void onOpenScreen() { openSourceByControl(true); }
   void onOpenCamera() { openSourceByControl(false); }
+  void onOpenSystemAudio() { openAudioByControl(true); }
+  void onOpenMicrophone() { openAudioByControl(false); }
 };
 
 int main(int argc, char *argv[])
@@ -409,6 +424,10 @@ int main(int argc, char *argv[])
                        SLOT(onReadyRecording()));
       QObject::connect(root, SIGNAL(openScreen()), &bridge, SLOT(onOpenScreen()));
       QObject::connect(root, SIGNAL(openCamera()), &bridge, SLOT(onOpenCamera()));
+      QObject::connect(root, SIGNAL(openSystemAudio()), &bridge,
+                       SLOT(onOpenSystemAudio()));
+      QObject::connect(root, SIGNAL(openMicrophone()), &bridge,
+                       SLOT(onOpenMicrophone()));
 
       runAutoScenario(root);
     }

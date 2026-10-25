@@ -5,6 +5,8 @@
 #include <QString>
 #include <atomic>
 #include <mutex>
+#include <functional>
+#include "capture/capture_types.h"
 
 using namespace std;
 
@@ -34,23 +36,28 @@ public:
               FFAPacketQueue *aPktQueue_,
               FFVPacketQueue *vPktQueue_,
               int type,
-              bool openNow = true);
+              bool openNow = true,
+              const std::function<bool()> &shouldOpen = {});
     int demux();
     AVStream *getAStream();
     AVStream *getVStream();
     bool isOpen();
-    bool openOnCurrentThread();
+    bool openOnCurrentThread(const std::function<bool()> &shouldOpen = {});
+    CaptureStartResult openResult(const InputRequest &input);
     bool reopenOnCurrentThread();
     void requestDrainStop();
     void requestAbort();
     void wakeAllThread();
     void close();
-    void initDemuxer();
+    void initDemuxer(const std::function<bool()> &shouldOpen = {});
     int getType();
     void PrintDshowDevices();
 
 private:
     void printError(int ret);
+    void failOpen(CaptureErrorStage stage, int code);
+    static int interruptOpen(void *opaque);
+    std::function<bool()> openGuard;
 
 private:
     string url;
@@ -68,7 +75,9 @@ private:
     AVRational vTimeBase;
 
     const AVInputFormat *inputFmt = nullptr;
-    int type;
+    int type = 0;
+    CaptureErrorStage failureStage = CaptureErrorStage::None;
+    int failureCode = 0;
     bool offsetFlag = false;
 
     std::mutex mutex;

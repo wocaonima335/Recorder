@@ -16,8 +16,10 @@ Rectangle {
 
 
     property bool screenSelected: true
-    property bool systemAudioSelected: true  // true=系统音频, false=麦克风
     property var recorderObject: null
+    readonly property bool backendUsesSystemAudio: recorderObject
+                                                 ? recorderObject.useSystemAudio
+                                                 : true
 
     // 信号转发 - 用于触发录制动作
     signal screenClicked()
@@ -109,13 +111,10 @@ Rectangle {
                 recorderObject: optionsArea.recorderObject
                 visualizerEnabled: isSelected // 动态显示跟随选中状态
                 visualizerMode: "volume"
-                isSelected: systemAudioSelected
+                isSelected: optionsArea.backendUsesSystemAudio
                 isEnabled: recorderObject ? !recorderObject.isRecording : true
 
-                onClicked: {
-                    systemAudioSelected = true
-                    systemAudioClicked()
-                }
+                onClicked: systemAudioClicked()
             }
 
             AudioIndicator {
@@ -124,13 +123,10 @@ Rectangle {
                 iconSource: "icons/microphone.png"
                 recorderObject: optionsArea.recorderObject
                 visualizerEnabled: isSelected // 动态显示跟随选中状态
-                isSelected: !systemAudioSelected
+                isSelected: !optionsArea.backendUsesSystemAudio
                 isEnabled: recorderObject ? !recorderObject.isRecording : true
 
-                onClicked: {
-                    systemAudioSelected = false
-                    microphoneClicked()
-                }
+                onClicked: microphoneClicked()
             }
         }
     }

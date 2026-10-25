@@ -13,11 +13,13 @@ extern "C"
 #include <mutex>
 
 class FFVEncoder;
+struct VideoEncoderSelection;
 class FFVFrameQueue;
 class FFMuxer;
 class FFVFilter;
 class FFGLItem;
 class RecorderSyncQueue;
+class FFRecorder;
 
 class FFVEncoderThread : public FFThread
 {
@@ -29,7 +31,8 @@ public:
               FFVEncoder *vEncoder_,
               FFMuxer *muxer_,
               FFVFrameQueue *frmQueue_,
-              RecorderSyncQueue *syncQueue_);
+              RecorderSyncQueue *syncQueue_,
+              FFRecorder *recorder_);
     void requestDrainStop();
     void requestAbort();
     void wakeAllThread();
@@ -42,7 +45,8 @@ protected:
     virtual void run() override;
 
 private:
-    void initEncoder(AVFrame *frame);
+    bool initEncoder(AVFrame *frame);
+    void publishEncoderSelection(const VideoEncoderSelection &selection);
     void sendPreviewData(AVFrame *frame);
 
 private:
@@ -51,6 +55,7 @@ private:
     FFMuxer *muxer = nullptr;
     FFVFilter *vFilter = nullptr;
     RecorderSyncQueue *syncQueue = nullptr;
+    FFRecorder *recorder = nullptr;
 
     int streamIndex = -1;
     AVRational timeBase{};

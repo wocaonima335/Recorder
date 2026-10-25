@@ -16,19 +16,30 @@ public:
                       std::string const &audioUrl_,
                       std::string const &format_);
 
+    FFOpenSourceEvent(FFRecorder *recorderCtx,
+                      const InputRequest &videoInput,
+                      const InputRequest &audioInput);
     virtual void work() override;
+    CaptureStartResult openAndStartResult(const std::function<bool()> &shouldStart = {});
     bool openAndStart(const std::function<bool()> &shouldStart = {});
     virtual bool requiresSerialization() const override { return true; }
 
 private:
-    bool initVideo();
-    bool initAudio();
+    bool initVideo(const std::function<bool()> &shouldStart);
+    bool initAudio(const std::function<bool()> &shouldStart);
+    bool checkContinue(const InputRequest &input, const std::function<bool()> &shouldStart);
+    bool fail(const InputRequest &input, CaptureErrorStage stage, int code, const QString &message);
+    CaptureStartResult startupResult;
+    InputRequest videoInput;
+    InputRequest audioInput;
+    bool preparedScreen = false;
     void startVideo();
     void startAudio();
 
     std::string videoUrl;
     std::string audioUrl;
-    std::string format;
+    std::string videoFormat;
+    std::string audioFormat;
 
     int videoSourceType;
     int audioSourceType;

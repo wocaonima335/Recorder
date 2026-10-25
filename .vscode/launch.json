@@ -1,0 +1,31 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Recorder: Launch Local Deployment",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}\\stage\\windows-mingw-release\\appbandicam.exe",
+      "args": [],
+      "stopAtEntry": false,
+      "cwd": "${workspaceFolder}\\stage\\windows-mingw-release",
+      "environment": [
+        {
+          "name": "PATH",
+          "value": "${workspaceFolder}\\stage\\windows-mingw-release;E:\\Qt\\.toolchain\\Tools\\mingw1310_64\\bin;E:\\Qt\\.toolchain\\6.8.0\\mingw_64\\bin;${env:PATH}"
+        }
+      ],
+      "externalConsole": false,
+      "MIMode": "gdb",
+      "miDebuggerPath": "E:\\Qt\\.toolchain\\Tools\\mingw1310_64\\bin\\gdb.exe",
+      "preLaunchTask": "Recorder: Build and Deploy Local",
+      "setupCommands": [
+        {
+          "description": "Enable GDB pretty printing",
+          "text": "-enable-pretty-printing",
+          "ignoreFailures": true
+        }
+      ]
+    }
+  ]
+}

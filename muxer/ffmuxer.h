@@ -3,9 +3,10 @@
 
 #include <atomic>
 #include <chrono>
-#include <iostream>
-#include <shared_mutex>
-#include <thread>
+#include <condition_variable>
+#include <cstdint>
+#include <mutex>
+#include <string>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -18,42 +19,48 @@ class FFMuxer
 public:
     FFMuxer();
     ~FFMuxer();
-
-    void init(const std::string &url_, std::string const &format_ = "mp4");
-    void addStream(AVCodecContext *codecCtx);
+    // 0 on success, negative AVERROR on failure; old ignored returns are valid.
+    // Reinit requires close and joining previous workers first.
+    int init(const std::string &url_, const std::string &format_ = "mp4");
+    // Borrows only for this call. AVStream owns a deep copy of codecpar.
+    int addStream(const AVCodecContext *codecCtx);
     int mux(AVPacket *packet);
-    void writeHeader();
-    void writeTrailer();
-
+    int writeHeader(std::chrono::milliseconds timeout = std::chrono::seconds(5));
+    int writeTrailer();
+    void requestAbort(); // No join; wakes stream wait and cooperative FFmpeg I/O.
     int getAStreamIndex();
     int getVStreamIndex();
-
-    void close();
+    int getStreamTiming(AVMediaType type, AVRational *timeBase,
+                        AVRational *frameRate = nullptr);
+    int close(); // Serialized with mux; idempotent. Callers own worker lifetime.
 
 private:
-    void initMuxer();
+    int initMuxer();
+    int failLocked(int error);
+    int writeTrailerLocked();
+    int closeLocked();
+    static int interruptIO(void *opaque);
     void printError(int ret);
 
-private:
     std::string url;
     std::string format;
-
-    std::atomic<bool> headerFlag{false};
-    std::atomic<bool> trailerFlag{false};
-    std::atomic<bool> readyFlag{false};
-    std::atomic<int> streamCount{0};
-
+    bool headerFlag = false;
+    bool trailerFlag = false;
+    int terminalError = 0;
+    int trailerResult = 0;
+    int closeResult = 0;
+    uint64_t generation = 0;
+    std::atomic<bool> abortRequested{false};
     AVFormatContext *fmtCtx = nullptr;
-    AVCodecContext *aCodecCtx = nullptr;
-    AVCodecContext *vCodecCtx = nullptr;
-
     AVStream *aStream = nullptr;
     AVStream *vStream = nullptr;
-
+    AVRational aTimeBase{0, 1};
+    AVRational vTimeBase{0, 1};
+    AVRational vFrameRate{0, 1};
     int aStreamIndex = -1;
     int vStreamIndex = -1;
-
-    std::shared_mutex mutex;
+    std::mutex mutex;
+    std::condition_variable streamsReady;
 };
 
 #endif // FFMUXER_H

@@ -29,10 +29,13 @@ void FFDemuxerThread::init(Demuxer *demuxer_)
     resumeRequested = false;
 }
 
-bool FFDemuxerThread::prepareOpenAndWait(int timeoutMs)
+bool FFDemuxerThread::prepareOpenAndWait(int timeoutMs,
+                                          const std::function<bool()> &shouldOpen)
 {
+    if (shouldOpen && !shouldOpen()) return false;
     {
         std::lock_guard<std::mutex> lock(mutex);
+        openGuard = shouldOpen;
         prepareOpenRequested = true;
         prepareOpenReady = false;
         prepareOpenSuccess = false;
@@ -118,13 +121,15 @@ void FFDemuxerThread::run()
              << "ready=" << comInit.ready()
              << "hr=0x" << QString::number(static_cast<qulonglong>(static_cast<unsigned long>(comInit.result())), 16);
     bool doPrepareOpen = false;
+    std::function<bool()> shouldOpen;
     {
         std::lock_guard<std::mutex> lock(mutex);
         doPrepareOpen = prepareOpenRequested;
+        shouldOpen = std::move(openGuard);
     }
     if (demuxer && doPrepareOpen) {
         qDebug() << "[FFDemuxerThread] prepare open on demux thread";
-        const bool opened = demuxer->openOnCurrentThread();
+        const bool opened = demuxer->openOnCurrentThread(shouldOpen);
         {
             std::lock_guard<std::mutex> lock(mutex);
             prepareOpenReady = true;

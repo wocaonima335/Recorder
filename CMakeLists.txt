@@ -74,6 +74,7 @@ set(FFMPEG_LIBRARIES
 )
 
 # 添加子目录
+add_subdirectory(capture)
 add_subdirectory(demuxer)
 add_subdirectory(qml)
 add_subdirectory(queue)
@@ -86,6 +87,12 @@ add_subdirectory(thread)
 add_subdirectory(recorder)
 add_subdirectory(encoder)
 add_subdirectory(opengl)
+
+option(BANDICAM_BUILD_LIFECYCLE_TESTS "Build the capture lifecycle harness" ON)
+if(BANDICAM_BUILD_LIFECYCLE_TESTS AND WIN32)
+    enable_testing()
+    add_subdirectory(tests/capture_lifecycle)
+endif()
 
 # 主可执行文件
 qt_add_executable(appbandicam
@@ -109,6 +116,7 @@ target_link_libraries(appbandicam
         Qt6::Quick
         qml_module
         opengl_module
+        capture_module
         demuxer_module
         queue_module
         decoder_module

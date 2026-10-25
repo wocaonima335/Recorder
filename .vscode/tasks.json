@@ -1,0 +1,59 @@
+{
+  "version": "2.0.0",
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "env": {
+      "PATH": "E:\\Qt\\.toolchain\\Tools\\mingw1310_64\\bin;E:\\Qt\\.toolchain\\6.8.0\\mingw_64\\bin;${env:PATH}"
+    }
+  },
+  "tasks": [
+    {
+      "label": "Recorder: Configure Release",
+      "type": "shell",
+      "command": "E:\\Qt\\.toolchain\\Tools\\CMake_64\\bin\\cmake.exe",
+      "args": [
+        "--preset",
+        "windows-mingw-release"
+      ],
+      "problemMatcher": "$gcc"
+    },
+    {
+      "label": "Recorder: Build Release",
+      "type": "shell",
+      "command": "E:\\Qt\\.toolchain\\Tools\\CMake_64\\bin\\cmake.exe",
+      "args": [
+        "--build",
+        "--preset",
+        "windows-mingw-release"
+      ],
+      "dependsOn": "Recorder: Configure Release",
+      "dependsOrder": "sequence",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": "$gcc"
+    },
+    {
+      "label": "Recorder: Deploy Local",
+      "type": "shell",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\tools\\deploy-local.ps1"
+      ],
+      "dependsOn": "Recorder: Build Release",
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    },
+    {
+      "label": "Recorder: Build and Deploy Local",
+      "dependsOn": "Recorder: Deploy Local",
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    }
+  ]
+}

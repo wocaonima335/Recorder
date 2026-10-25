@@ -78,7 +78,8 @@ void Demuxer::init(const string &url_,
                    FFAPacketQueue *aPktQueue_,
                    FFVPacketQueue *vPktQueue_,
                    int type_,
-                   bool openNow)
+                   bool openNow,
+                   const std::function<bool()> &shouldOpen)
 {
     std::lock_guard<std::mutex> lock(mutex);
     url = url_;
@@ -100,7 +101,7 @@ void Demuxer::init(const string &url_,
     aTimeBase = AVRational{0, 1};
     vTimeBase = AVRational{0, 1};
     if (openNow) {
-        initDemuxer();
+        initDemuxer(shouldOpen);
     }
 }
 
@@ -233,7 +234,7 @@ bool Demuxer::isOpen()
     return fmtCtx != nullptr;
 }
 
-bool Demuxer::openOnCurrentThread()
+bool Demuxer::openOnCurrentThread(const std::function<bool()> &shouldOpen)
 {
     std::lock_guard<std::mutex> lock(mutex);
     stopFlag.store(false, std::memory_order_release);
@@ -241,7 +242,7 @@ bool Demuxer::openOnCurrentThread()
     if (fmtCtx) {
         return true;
     }
-    initDemuxer();
+    initDemuxer(shouldOpen);
     return fmtCtx != nullptr;
 }
 
@@ -301,13 +302,70 @@ void Demuxer::close()
         fmtCtx = nullptr;
     }
 
+    aStream = nullptr;
+    vStream = nullptr;
+    aTimeBase = AVRational{0, 1};
+    vTimeBase = AVRational{0, 1};
     if (opts) {
         av_dict_free(&opts);
     }
 }
 
-void Demuxer::initDemuxer()
+void Demuxer::failOpen(CaptureErrorStage stage, int code)
 {
+    failureStage = stage;
+    failureCode = code;
+    avformat_close_input(&fmtCtx);
+    aStream = nullptr;
+    vStream = nullptr;
+    aTimeBase = AVRational{0, 1};
+    vTimeBase = AVRational{0, 1};
+}
+
+CaptureStartResult Demuxer::openResult(const InputRequest &input)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    if (fmtCtx && failureStage == CaptureErrorStage::None)
+        return CaptureStartResult::success();
+    CaptureError error;
+    error.stage = failureStage == CaptureErrorStage::None
+                      ? CaptureErrorStage::InputOpen : failureStage;
+    error.role = input.kind;
+    error.backend = input.backend;
+    error.deviceId = input.deviceId;
+    error.deviceName = input.displayName;
+    error.ffmpegError = failureCode ? failureCode : AVERROR(EINVAL);
+    char message[AV_ERROR_MAX_STRING_SIZE] = {};
+    av_strerror(error.ffmpegError, message, sizeof(message));
+    error.ffmpegMessage = QString::fromUtf8(message);
+    error.userMessage = error.ffmpegError == AVERROR_EXIT
+                            ? QStringLiteral("Capture start was cancelled.")
+                            : QStringLiteral("Unable to prepare the selected capture input.");
+    error.remediation = QStringLiteral("Refresh devices and verify the selected input and format.");
+    return CaptureStartResult::failure(std::move(error));
+}
+
+int Demuxer::interruptOpen(void *opaque)
+{
+    auto *self = static_cast<Demuxer *>(opaque);
+    return self->stopFlag.load(std::memory_order_acquire)
+           || (self->openGuard && !self->openGuard());
+}
+
+void Demuxer::initDemuxer(const std::function<bool()> &shouldOpen)
+{
+    openGuard = shouldOpen;
+    failureStage = CaptureErrorStage::None;
+    failureCode = 0;
+    // Cooperative boundaries only: a third-party device open may not be interruptible.
+    const auto cancelled = [&] {
+        if (stopFlag.load(std::memory_order_acquire) || (shouldOpen && !shouldOpen())) {
+            failOpen(CaptureErrorStage::Configuration, AVERROR_EXIT);
+            return true;
+        }
+        return false;
+    };
+    if (cancelled()) return;
     qDebug() << "[Demux] initDemuxer"
              << "thread=" << QThread::currentThreadId()
              << "type=" << type
@@ -316,11 +374,11 @@ void Demuxer::initDemuxer()
     avformat_network_init();
     avdevice_register_all();
 
-    PrintDshowDevices();
     inputFmt = av_find_input_format(format.c_str());
 
     if (!inputFmt) {
         qDebug() << "Cannot find input format: " << format;
+        failOpen(CaptureErrorStage::InputFormat, AVERROR_DEMUXER_NOT_FOUND);
         return;
     }
 
@@ -349,12 +407,23 @@ void Demuxer::initDemuxer()
         av_dict_set(&localOpts, "framerate", "30", 0);
     }
 
+    if (cancelled()) {
+        av_dict_free(&localOpts);
+        return;
+    }
+    fmtCtx = avformat_alloc_context();
+    if (!fmtCtx) {
+        av_dict_free(&localOpts);
+        failOpen(CaptureErrorStage::InputOpen, AVERROR(ENOMEM));
+        return;
+    }
+    fmtCtx->interrupt_callback = {&Demuxer::interruptOpen, this};
     int ret = avformat_open_input(&fmtCtx, url.c_str(), inputFmt, &localOpts);
 
     if (ret < 0) {
         qDebug() << "[Demux] open_input failed, remaining opts:" << dumpDictEntries(localOpts);
         av_dict_free(&localOpts);
-        avformat_close_input(&fmtCtx);
+        failOpen(CaptureErrorStage::InputOpen, ret);
         printError(ret);
         return;
     }
@@ -362,15 +431,18 @@ void Demuxer::initDemuxer()
     qDebug() << "[Demux] open_input success, remaining opts:" << dumpDictEntries(localOpts);
     av_dict_free(&localOpts);
 
+    if (cancelled()) return;
     ret = avformat_find_stream_info(fmtCtx, nullptr);
     if (ret < 0) {
-        avformat_close_input(&fmtCtx);
+        failOpen(CaptureErrorStage::StreamInfo, ret);
         printError(ret);
         return;
     }
 
+    if (cancelled()) return;
     for (size_t i = 0; i < fmtCtx->nb_streams; ++i) {
         AVStream *stream = fmtCtx->streams[i];
+        if (!stream || !stream->codecpar) continue;
         AVCodecParameters *codecPar = stream->codecpar;
 
         if (codecPar->codec_type == AVMEDIA_TYPE_AUDIO) {
@@ -387,6 +459,10 @@ void Demuxer::initDemuxer()
                      << "avg=" << stream->avg_frame_rate.num << "/" << stream->avg_frame_rate.den
                      << "r=" << stream->r_frame_rate.num << "/" << stream->r_frame_rate.den;
         }
+    }
+    const bool wantsAudio = type == AUDIO || type == MICROPHONE;
+    if ((wantsAudio && !aStream) || (!wantsAudio && !vStream)) {
+        failOpen(CaptureErrorStage::StreamInfo, AVERROR_STREAM_NOT_FOUND);
     }
 }
 

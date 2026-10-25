@@ -6,6 +6,9 @@
 #include "opengl/ffglitem.h"
 #include "queue/recordersyncqueue.h"
 #include "queue/ffvframequeue.h"
+#include "recorder/ffrecorder.h"
+
+#include <QMetaObject>
 
 FFVEncoderThread::FFVEncoderThread() {}
 
@@ -15,13 +18,15 @@ void FFVEncoderThread::init(FFVFilter *vFilter_,
                             FFVEncoder *vEncoder_,
                             FFMuxer *muxer_,
                             FFVFrameQueue *frmQueue_,
-                            RecorderSyncQueue *syncQueue_)
+                            RecorderSyncQueue *syncQueue_,
+                            FFRecorder *recorder_)
 {
     vFilter = vFilter_;
     vEncoder = vEncoder_;
     muxer = muxer_;
     frmQueue = frmQueue_;
     syncQueue = syncQueue_;
+    recorder = recorder_;
 }
 
 void FFVEncoderThread::wakeAllThread()
@@ -78,9 +83,12 @@ void FFVEncoderThread::run()
 
         auto received = frmQueue->receive();
         if (received.result == MediaQueueResult::Eof) {
-            if (vEncoder) {
+            if (vEncoder && streamIndex >= 0) {
                 qDebug() << "[FFVEncoderThread] frame queue finished, draining encoder";
                 vEncoder->finish(streamIndex);
+            } else if (vEncoder) {
+                qWarning() << "[FFVEncoderThread] frame queue finished without an initialized encoder";
+                vEncoder->requestAbort();
             }
             break;
         }
@@ -97,7 +105,13 @@ void FFVEncoderThread::run()
                 AVFrameTraits::release(frame);
                 break;
             }
-            initEncoder(frame);
+            if (!initEncoder(frame)) {
+                AVFrameTraits::release(frame);
+                if (vEncoder) {
+                    vEncoder->requestAbort();
+                }
+                break;
+            }
         }
 
         if (paused.load(std::memory_order_acquire)) {
@@ -129,17 +143,44 @@ void FFVEncoderThread::sendPreviewData(AVFrame *frame)
     PreviewBridge::instance().submitFrame(frame);
 }
 
-void FFVEncoderThread::initEncoder(AVFrame *frame)
+bool FFVEncoderThread::initEncoder(AVFrame *frame)
 {
     frameRate = vFilter->getFrameRate();
+    const bool initialized = vEncoder->initVideo(frame, frameRate);
+    const VideoEncoderSelection selection = vEncoder->videoEncoderSelection();
+    publishEncoderSelection(selection);
 
-    vEncoder->initVideo(frame, frameRate);
-    timeBase = vEncoder->getCodecCtx()->time_base;
+    AVCodecContext *codecContext = vEncoder->getCodecCtx();
+    if (!initialized || !selection.success || !codecContext) {
+        qWarning().noquote() << QStringLiteral("[FFVEncoderThread] encoder initialization failed detail=%1")
+                                         .arg(selection.detail);
+        return false;
+    }
 
-    muxer->addStream(vEncoder->getCodecCtx());
+    timeBase = codecContext->time_base;
+    muxer->addStream(codecContext);
     streamIndex = muxer->getVStreamIndex();
+    if (streamIndex < 0) {
+        qWarning() << "[FFVEncoderThread] muxer did not create a video stream";
+        return false;
+    }
 
     if (syncQueue) {
         syncQueue->configureVideo(frameRate, timeBase);
     }
+    return true;
+}
+
+void FFVEncoderThread::publishEncoderSelection(const VideoEncoderSelection &selection)
+{
+    if (!recorder) {
+        return;
+    }
+
+    QMetaObject::invokeMethod(recorder,
+                              "setSelectedVideoEncoder",
+                              Qt::QueuedConnection,
+                              Q_ARG(QString, selection.codecName),
+                              Q_ARG(bool, selection.isHardware),
+                              Q_ARG(QString, selection.detail));
 }

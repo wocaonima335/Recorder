@@ -30,12 +30,15 @@ public:
 
     void close();
     void wakeAllThread();
+    void requestAbort(); // No join; cancel header and packet-queue waits.
+    int lastError() const { return errorCode.load(); }
 
 protected:
     virtual void run() override;
 
 private:
     void sendCaptureProcessEvent(double seconds);
+    void fail(int error);
 
 private:
     FFAPacketQueue *aPktQueue = nullptr;
@@ -43,8 +46,7 @@ private:
 
     FFMuxer *muxer = nullptr;
 
-    FFVEncoder *vEncoder = nullptr;
-    FFAEncoder *aEncoder = nullptr;
+    std::atomic<int> errorCode{0};
 
     double lastProcessTime = 0;
 

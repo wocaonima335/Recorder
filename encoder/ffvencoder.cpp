@@ -2,7 +2,10 @@
 #include "queue/ffvpacketqueue.h"
 
 #include <QCryptographicHash>
+#include <QDebug>
+#include <QStringList>
 #include <QtGlobal>
+#include <cstring>
 #include <iostream>
 #include <thread>
 
@@ -55,6 +58,7 @@ void FFVEncoder::close()
     }
 
     lastPts = -1;
+    m_selection = {};
 }
 
 void FFVEncoder::wakeAllThread()
@@ -208,53 +212,41 @@ void FFVEncoder::printError(int ret)
     }
 }
 
-void FFVEncoder::initVideo(AVFrame *frame, AVRational fps)
+bool FFVEncoder::initVideo(AVFrame *frame, AVRational fps)
 {
     std::lock_guard<std::mutex> lock(mutex);
     resetPtsClock();
+    m_selection = {};
 
-    // 鍙傛暟楠岃瘉
-    if (!frame || frame->width <= 0 || frame->height <= 0)
+    if (!frame || frame->width <= 0 || frame->height <= 0 || fps.num <= 0 || fps.den <= 0)
     {
-        std::cerr << "Invalid frame parameters!" << std::endl;
-        return;
+        m_selection.detail = QStringLiteral("invalid video frame or frame rate");
+        qWarning() << "[VEncSelection] result=failed reason=" << m_selection.detail;
+        return false;
     }
 
-    // 娓呯悊鏃у弬鏁帮紙闃叉鍐呭瓨娉勬紡锛?
+    if (codecCtx)
+        avcodec_free_context(&codecCtx);
     if (vPars)
     {
         delete vPars;
         vPars = nullptr;
     }
 
-    // 鍒濆鍖栫紪鐮佸弬鏁?
-    vPars = new FFVEncoderPars();
-    vPars->width = frame->width;
-    vPars->height = frame->height;
-    vPars->videoFmt = AV_PIX_FMT_YUV420P;
-    vPars->frameRate = fps;
+    FFVEncoderPars requestedPars{};
+    requestedPars.width = frame->width;
+    requestedPars.height = frame->height;
+    requestedPars.videoFmt = AV_PIX_FMT_YUV420P;
+    requestedPars.frameRate = fps;
 
-    // 鏍规嵁鍒嗚鲸鐜囨櫤鑳借缃爜鐜?
-    int pixelCount = vPars->width * vPars->height;
+    const int pixelCount = requestedPars.width * requestedPars.height;
     if (pixelCount > 1920 * 1080)
-    {                                      // 1080p浠ヤ笂
-        vPars->biteRate = 4 * 1024 * 1024; // 4Mbps
-    }
+        requestedPars.biteRate = 4 * 1024 * 1024;
     else if (pixelCount > 1280 * 720)
-    {                                      // 720p浠ヤ笂
-        vPars->biteRate = 2 * 1024 * 1024; // 2Mbps
-    }
+        requestedPars.biteRate = 2 * 1024 * 1024;
     else
-    {
-        vPars->biteRate = 1 * 1024 * 1024; // 1Mbps
-    }
+        requestedPars.biteRate = 1 * 1024 * 1024;
 
-    // 缂栫爜鍣ㄩ€夋嫨锛堜紭鍏堢‖浠剁紪鐮佸櫒锛屼絾娣诲姞鍙敤鎬ф祴璇曪級
-    const AVCodec *codec = nullptr;
-    std::string encoderName;
-    bool useHardwareEncoder = false;
-
-    // 瀹氫箟缂栫爜鍣ㄥ€欓€夊垪琛紙鎸変紭鍏堢骇鎺掑簭锛?
     struct EncoderCandidate
     {
         const char *name;
@@ -262,200 +254,139 @@ void FFVEncoder::initVideo(AVFrame *frame, AVRational fps)
         bool isHardware;
     };
 
-    EncoderCandidate candidates[] = {
-        {"libx264", "Software H264", false},
+    const EncoderCandidate candidates[] = {
         {"h264_nvenc", "NVIDIA NVENC", true},
         {"h264_amf", "AMD AMF", true},
         {"h264_qsv", "Intel QSV", true},
-        {nullptr, nullptr, false}};
+        {"libx264", "Software H264", false},
+    };
 
-    // 閫愪釜娴嬭瘯缂栫爜鍣ㄥ彲鐢ㄦ€?
-    for (int i = 0; candidates[i].name != nullptr; i++)
+    QStringList failures;
+    for (const auto &candidate : candidates)
     {
-        codec = avcodec_find_encoder_by_name(candidates[i].name);
-        if (codec)
+        const AVCodec *codec = avcodec_find_encoder_by_name(candidate.name);
+        if (!codec)
         {
-            // 鍒涘缓涓存椂缂栫爜鍣ㄤ笂涓嬫枃鏉ユ祴璇曞彲鐢ㄦ€?
-            AVCodecContext *testCtx = avcodec_alloc_context3(codec);
-            if (testCtx)
-            {
-                // 璁剧疆鍩烘湰鍙傛暟杩涜娴嬭瘯
-                testCtx->width = 1280;
-                testCtx->height = 720;
-                testCtx->pix_fmt = AV_PIX_FMT_YUV420P;
-                testCtx->time_base = {1, 30};
-                testCtx->framerate = {30, 1};
-                testCtx->bit_rate = 1000000;
+            const QString reason = QStringLiteral("not found");
+            failures.append(QStringLiteral("%1: %2").arg(candidate.name, reason));
+            qWarning().noquote() << QStringLiteral("[VEncSelection] candidate=%1 stage=lookup result=failed reason=%2")
+                                             .arg(candidate.name, reason);
+            continue;
+        }
 
-                // 灏濊瘯鎵撳紑缂栫爜鍣紙涓嶄娇鐢ㄥ鏉傞€夐」锛?
-                int testRet = avcodec_open2(testCtx, codec, nullptr);
-                avcodec_free_context(&testCtx);
+        AVCodecContext *candidateCtx = avcodec_alloc_context3(codec);
+        if (!candidateCtx)
+        {
+            const QString reason = QStringLiteral("context allocation failed");
+            failures.append(QStringLiteral("%1: %2").arg(candidate.name, reason));
+            qWarning().noquote() << QStringLiteral("[VEncSelection] candidate=%1 stage=allocate result=failed reason=%2")
+                                             .arg(candidate.name, reason);
+            continue;
+        }
 
-                if (testRet >= 0)
-                {
-                    encoderName = candidates[i].description;
-                    useHardwareEncoder = candidates[i].isHardware;
-                    std::cout << "Selected encoder: " << encoderName
-                              << " (" << candidates[i].name << ")" << std::endl;
-                    qDebug() << "[VEnc] selected encoder" << candidates[i].name
-                             << "hardware=" << candidates[i].isHardware;
-                    break;
-                }
-                else
-                {
-                    std::cout << "Encoder " << candidates[i].name
-                              << " found but failed to initialize, trying next..." << std::endl;
-                    codec = nullptr;
-                }
-            }
-            else
-            {
-                std::cout << "Failed to allocate context for " << candidates[i].name << std::endl;
-                codec = nullptr;
-            }
+        candidateCtx->width = requestedPars.width;
+        candidateCtx->height = requestedPars.height;
+        candidateCtx->bit_rate = requestedPars.biteRate;
+        candidateCtx->rc_max_rate = requestedPars.biteRate * 12 / 10;
+        candidateCtx->rc_buffer_size = requestedPars.biteRate;
+        candidateCtx->framerate = requestedPars.frameRate;
+        candidateCtx->time_base = av_inv_q(requestedPars.frameRate);
+        candidateCtx->pix_fmt = requestedPars.videoFmt;
+        candidateCtx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+        candidateCtx->max_b_frames = 0;
+
+        if (candidate.isHardware)
+        {
+            candidateCtx->gop_size = 60;
+            candidateCtx->thread_count = 1;
+            candidateCtx->thread_type = 0;
+            candidateCtx->qmin = 10;
+            candidateCtx->qmax = 40;
+            candidateCtx->max_qdiff = 4;
         }
         else
         {
-            std::cout << "Encoder " << candidates[i].name << " not found" << std::endl;
+            candidateCtx->gop_size = 30;
+            candidateCtx->flags |= AV_CODEC_FLAG_LOW_DELAY;
+            const int threadCount = static_cast<int>(std::thread::hardware_concurrency());
+            candidateCtx->thread_count = std::max(1, std::min(threadCount, 16));
+            candidateCtx->thread_type = FF_THREAD_FRAME;
+            candidateCtx->slices = candidateCtx->thread_count;
+            candidateCtx->qmin = 18;
+            candidateCtx->qmax = 45;
         }
-    }
+        candidateCtx->keyint_min = candidateCtx->gop_size;
 
-    if (!codec)
-    {
-        std::cerr << "Find H264 Codec Fail !" << std::endl;
-        delete vPars;
-        vPars = nullptr;
-        return;
-    }
-
-    // 娓呯悊鏃х紪鐮佸櫒涓婁笅鏂?
-    if (codecCtx)
-    {
-        avcodec_free_context(&codecCtx);
-    }
-
-    codecCtx = avcodec_alloc_context3(codec);
-    if (!codecCtx)
-    {
-        std::cerr << "Alloc CodecCtx Fail !" << std::endl;
-        delete vPars;
-        vPars = nullptr;
-        return;
-    }
-
-    // 缁熶竴鐨勭紪鐮佸櫒鍙傛暟閰嶇疆
-    codecCtx->width = vPars->width;
-    codecCtx->height = vPars->height;
-    codecCtx->bit_rate = vPars->biteRate;
-    codecCtx->rc_max_rate = vPars->biteRate * 1.2; // 鍏佽20%鐨勭爜鐜囨尝鍔?
-    codecCtx->rc_buffer_size = vPars->biteRate;    // 鍑忓皬缂撳啿鍖轰互闄嶄綆寤惰繜
-    codecCtx->framerate = vPars->frameRate;
-    codecCtx->time_base = av_inv_q(vPars->frameRate); // 绛夊悓浜?{fps.den, fps.num}
-    codecCtx->pix_fmt = vPars->videoFmt;
-    codecCtx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
-
-    // 鏍规嵁缂栫爜鍣ㄧ被鍨嬩紭鍖栭厤缃?
-    if (useHardwareEncoder)
-    {
-        // 纭欢缂栫爜鍣ㄤ紭鍖栭厤缃?
-        codecCtx->gop_size = 60;    // 纭欢缂栫爜鍣ㄥ彲浠ュ鐞嗘洿澶х殑GOP
-        codecCtx->max_b_frames = 0; // 绠€鍖栭厤缃紝涓嶄娇鐢˙甯?
-
-        // 纭欢缂栫爜鍣ㄩ€氬父涓嶉渶瑕佸绾跨▼
-        codecCtx->thread_count = 1;
-        codecCtx->thread_type = 0;
-    }
-    else
-    {
-        // 杞欢缂栫爜鍣ㄤ綆寤惰繜閰嶇疆
-        codecCtx->gop_size = 30;    // 鍑忓皬GOP浠ラ檷浣庡欢杩?
-        codecCtx->max_b_frames = 0; // 鏃燘甯т互鍑忓皯寤惰繜
-        codecCtx->flags |= AV_CODEC_FLAG_LOW_DELAY;
-
-        // 杞欢缂栫爜鍣ㄥ绾跨▼浼樺寲 - 浣跨敤鏇村绾跨▼
-        int thread_count = std::thread::hardware_concurrency();
-        codecCtx->thread_count = std::max(1, std::min(thread_count, 16)); // 鏈€澶?6绾跨▼
-        codecCtx->thread_type = FF_THREAD_FRAME;                          // 鍙娇鐢ㄥ抚绾у苟琛岋紝閬垮厤slice骞惰鐨勫紑閿€
-
-        // 璁剧疆缂栫爜鍣ㄧ壒瀹氱殑绾跨▼鍙傛暟
-        codecCtx->slices = codecCtx->thread_count; // 姣忎釜绾跨▼涓€涓猻lice
-    }
-
-    // 閫氱敤鎬ц兘浼樺寲
-    codecCtx->keyint_min = codecCtx->gop_size;
-
-    // 璐ㄩ噺涓庨€熷害骞宠　 - 涓鸿蒋浠剁紪鐮佸櫒浼樺寲
-    if (useHardwareEncoder)
-    {
-        codecCtx->qmin = 10;
-        codecCtx->qmax = 40;
-        codecCtx->max_qdiff = 4;
-    }
-    else
-    {
-        // 杞欢缂栫爜鍣細鏀惧璐ㄩ噺闄愬埗浠ユ彁鍗囬€熷害
-        codecCtx->qmin = 18; // 鎻愰珮鏈€灏忚川閲忓€?
-        codecCtx->qmax = 45; // 鎻愰珮鏈€澶ц川閲忓€?
-    }
-
-    AVDictionary *codec_options = nullptr;
-
-    // 鏍规嵁缂栫爜鍣ㄧ被鍨嬭缃笓鐢ㄩ€夐」锛堢畝鍖栫増鏈級
-    if (useHardwareEncoder)
-    {
-        if (strstr(codec->name, "nvenc"))
+        AVDictionary *options = nullptr;
+        if (std::strstr(codec->name, "nvenc"))
         {
-            // NVENC 鍩虹閫夐」
-            av_dict_set(&codec_options, "preset", "fast", 0); // 浣跨敤鏇村吋瀹圭殑棰勮
-            av_dict_set(&codec_options, "rc", "cbr", 0);      // 鎭掑畾鐮佺巼
+            av_dict_set(&options, "preset", "fast", 0);
+            av_dict_set(&options, "rc", "cbr", 0);
         }
-        else if (strstr(codec->name, "amf"))
+        else if (std::strstr(codec->name, "amf"))
         {
-            // AMD AMF 鍩虹閫夐」
-            av_dict_set(&codec_options, "quality", "speed", 0); // 閫熷害浼樺厛
-            av_dict_set(&codec_options, "rc", "cbr", 0);        // 鎭掑畾鐮佺巼
+            av_dict_set(&options, "quality", "speed", 0);
+            av_dict_set(&options, "rc", "cbr", 0);
         }
-        else if (strstr(codec->name, "qsv"))
+        else if (std::strstr(codec->name, "qsv"))
         {
-            // Intel QSV 鍩虹閫夐」
-            av_dict_set(&codec_options, "preset", "fast", 0); // 蹇€熼璁?
+            av_dict_set(&options, "preset", "fast", 0);
         }
-    }
-    else
-    {
-        // 杞欢缂栫爜鍣ㄩ珮閫熼€夐」
-        av_dict_set(&codec_options, "preset", "ultrafast", 0); // 鏈€蹇璁?
-        av_dict_set(&codec_options, "tune", "zerolatency", 0); // 闆跺欢杩熻皟浼?
-        av_dict_set(&codec_options, "x264-params", "no-cabac:ref=1:deblock=0:me=dia:subme=0:rc-lookahead=0:weightp=0:mixed-refs=0:8x8dct=0:trellis=0", 0);
+        else
+        {
+            av_dict_set(&options, "preset", "ultrafast", 0);
+            av_dict_set(&options, "tune", "zerolatency", 0);
+            av_dict_set(&options, "x264-params", "no-cabac:ref=1:deblock=0:me=dia:subme=0:rc-lookahead=0:weightp=0:mixed-refs=0:8x8dct=0:trellis=0", 0);
+        }
+
+        const int ret = avcodec_open2(candidateCtx, codec, &options);
+        av_dict_free(&options);
+        if (ret < 0)
+        {
+            char errorBuffer[AV_ERROR_MAX_STRING_SIZE] = {};
+            av_strerror(ret, errorBuffer, sizeof(errorBuffer));
+            const QString reason = QString::fromLocal8Bit(errorBuffer);
+            failures.append(QStringLiteral("%1: %2").arg(candidate.name, reason));
+            qWarning().noquote() << QStringLiteral("[VEncSelection] candidate=%1 stage=open result=failed fferr=%2 error=%3")
+                                             .arg(candidate.name)
+                                             .arg(ret)
+                                             .arg(reason);
+            avcodec_free_context(&candidateCtx);
+            continue;
+        }
+
+        codecCtx = candidateCtx;
+        vPars = new FFVEncoderPars(requestedPars);
+        m_selection.codecName = QString::fromLatin1(candidate.name);
+        m_selection.displayName = QString::fromLatin1(candidate.description);
+        m_selection.isHardware = candidate.isHardware;
+        m_selection.success = true;
+        m_selection.detail = failures.isEmpty()
+            ? QStringLiteral("selected with production configuration")
+            : QStringLiteral("fallback after %1").arg(failures.join(QStringLiteral("; ")));
+
+        qInfo().noquote() << QStringLiteral("[VEncSelection] winner=%1 hardware=%2 width=%3 height=%4 fps=%5/%6 bitrate=%7 detail=%8")
+                                  .arg(m_selection.codecName)
+                                  .arg(m_selection.isHardware ? QStringLiteral("true") : QStringLiteral("false"))
+                                  .arg(vPars->width)
+                                  .arg(vPars->height)
+                                  .arg(vPars->frameRate.num)
+                                  .arg(vPars->frameRate.den)
+                                  .arg(vPars->biteRate)
+                                  .arg(m_selection.detail);
+        return true;
     }
 
-    int ret = avcodec_open2(codecCtx, codec, &codec_options);
-    if (ret < 0)
-    {
-        std::cerr << "Open codec failed: ";
-        printError(ret);
-        avcodec_free_context(&codecCtx);
-        delete vPars;
-        vPars = nullptr;
-        av_dict_free(&codec_options);
-        return;
-    }
+    m_selection.detail = failures.join(QStringLiteral("; "));
+    qWarning().noquote() << QStringLiteral("[VEncSelection] result=failed detail=%1")
+                                     .arg(m_selection.detail);
+    return false;
+}
 
-    // 妫€鏌ユ湭浣跨敤鐨勯€夐」
-    if (codec_options)
-    {
-        AVDictionaryEntry *t = nullptr;
-        std::cout << "Unused codec options:" << std::endl;
-        while ((t = av_dict_get(codec_options, "", t, AV_DICT_IGNORE_SUFFIX)))
-        {
-            std::cout << "  " << t->key << " = " << t->value << std::endl;
-        }
-        av_dict_free(&codec_options);
-    }
-
-    std::cout << "Encoder initialized successfully: " << vPars->width << "x" << vPars->height
-              << " @" << av_q2d(vPars->frameRate) << "fps"
-              << " bitrate: " << (vPars->biteRate / 1024 / 1024) << "Mbps" << std::endl;
+VideoEncoderSelection FFVEncoder::videoEncoderSelection() const
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return m_selection;
 }
 
 void FFVEncoder::resetPtsClock()

@@ -200,7 +200,8 @@ Item {
             id: knobMouse
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
+            enabled: root.isRecording || !root.recorderObject || root.recorderObject.canStartCapture
+            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ForbiddenCursor
             onClicked: {
                 if (root.isRecording) {
                     root.stopClicked()

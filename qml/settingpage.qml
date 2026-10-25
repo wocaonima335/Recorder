@@ -176,6 +176,69 @@ Item {
                     Layout.bottomMargin: 4
                 }
 
+                ColumnLayout {
+                    spacing: 8
+
+                    Text {
+                        text: "Capture Devices"
+                        color: "#FFFFFF"
+                        font.pixelSize: 14
+                        font.bold: true
+                        opacity: 0.8
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text {
+                            text: "DirectShow devices: " + recorder.captureDevices.length
+                            color: recorder.captureDevices.length > 0 ? "#A8DDA8" : "#F0B1B1"
+                            font.pixelSize: 12
+                            Layout.fillWidth: true
+                        }
+                        Button {
+                            text: "Refresh"
+                            onClicked: recorder.refreshCaptureDevices()
+                        }
+                    }
+
+                    Text {
+                        visible: recorder.captureDevices.length === 0
+                        text: "No DirectShow capture devices were found. Install or select a supported input before recording."
+                        color: "#D99B9B"
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
+                        Layout.fillWidth: true
+                    }
+
+                    ComboBox {
+                        id: videoDeviceBox
+                        Layout.fillWidth: true
+                        textRole: "displayName"
+                        valueRole: "id"
+                        model: recorder.captureDevices.filter(function(device) {
+                            return device.kind === "screen" || device.kind === "camera"
+                        })
+                        currentIndex: model.findIndex(function(device) {
+                            return device.id === recorder.selectedVideoDeviceId
+                        })
+                        onActivated: recorder.selectVideoCaptureDevice(currentValue)
+                    }
+
+                    ComboBox {
+                        id: audioDeviceBox
+                        Layout.fillWidth: true
+                        textRole: "displayName"
+                        valueRole: "id"
+                        model: recorder.captureDevices.filter(function(device) {
+                            return device.kind === "system-audio" || device.kind === "microphone"
+                        })
+                        currentIndex: model.findIndex(function(device) {
+                            return device.id === recorder.selectedAudioDeviceId
+                        })
+                        onActivated: recorder.selectAudioCaptureDevice(currentValue)
+                    }
+                }
+
                 // 输出路径配置
                 ColumnLayout {
                     spacing: 8

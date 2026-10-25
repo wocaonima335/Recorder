@@ -5,6 +5,7 @@
 
 #include <condition_variable>
 #include <mutex>
+#include <functional>
 
 class Demuxer;
 class FFAPacketQueue;
@@ -18,7 +19,8 @@ public:
     virtual ~FFDemuxerThread() override;
 
     void init(Demuxer *demuxer_);
-    bool prepareOpenAndWait(int timeoutMs = 5000);
+    bool prepareOpenAndWait(int timeoutMs = 5000,
+                            const std::function<bool()> &shouldOpen = {});
     void resumePreparedDemux();
     void requestDrainStop();
     void requestAbort();
@@ -37,6 +39,7 @@ private:
     std::condition_variable cond;
     std::mutex mutex;
     std::atomic<bool> stopFlag;
+    std::function<bool()> openGuard;
     bool prepareOpenRequested = false;
     bool prepareOpenReady = false;
     bool prepareOpenSuccess = false;

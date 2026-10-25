@@ -1,6 +1,7 @@
 ﻿param(
     [string]$BuildDir = "build_stopfix1312",
-    [string]$ExeName = "appbandicam.exe"
+    [string]$ExeName = "appbandicam.exe",
+    [string]$ExpectedEncoder = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -25,6 +26,7 @@ $scenarios = @(
         Required = @(
             @{ Pattern = 'state "Idle" -> "Preparing"'; MinCount = 1; Label = "start once" }
             @{ Pattern = 'state "Stopping" -> "Idle"'; MinCount = 1; Label = "stop back to idle" }
+            @{ Pattern = '\[VEncSelection\] winner='; MinCount = 1; Label = "encoder winner" }
             @{ Pattern = '\[AutoTest\] quit'; MinCount = 1; Label = "auto quit" }
         )
     }
@@ -36,6 +38,7 @@ $scenarios = @(
         Required = @(
             @{ Pattern = 'state "Idle" -> "Preparing"'; MinCount = 2; Label = "start twice" }
             @{ Pattern = 'state "Stopping" -> "Idle"'; MinCount = 2; Label = "stop twice back to idle" }
+            @{ Pattern = '\[VEncSelection\] winner='; MinCount = 2; Label = "encoder winners" }
             @{ Pattern = '\[AutoTest\] quit'; MinCount = 1; Label = "auto quit" }
         )
     }
@@ -49,6 +52,29 @@ $scenarios = @(
             @{ Pattern = 'state "Running" -> "Paused"'; MinCount = 1; Label = "pause once" }
             @{ Pattern = 'state "Paused" -> "Running"'; MinCount = 1; Label = "resume once" }
             @{ Pattern = 'state "Stopping" -> "Idle"'; MinCount = 1; Label = "stop back to idle" }
+            @{ Pattern = '\[VEncSelection\] winner='; MinCount = 1; Label = "encoder winner" }
+            @{ Pattern = '\[AutoTest\] quit'; MinCount = 1; Label = "auto quit" }
+        )
+    }
+    [pscustomobject]@{
+        Name = "select-system-audio"
+        Scenario = "select_system_then_start_stop"
+        QuitMs = 5000
+        TimeoutMs = 10000
+        Required = @(
+            @{ Pattern = '\[CaptureScheduler\] audio source set to system'; MinCount = 1; Label = "system audio selection accepted" }
+            @{ Pattern = '\[CaptureSession\] start.*audioSource= system'; MinCount = 1; Label = "system audio session config" }
+            @{ Pattern = '\[AutoTest\] quit'; MinCount = 1; Label = "auto quit" }
+        )
+    }
+    [pscustomobject]@{
+        Name = "select-microphone"
+        Scenario = "select_microphone_then_start_stop"
+        QuitMs = 5000
+        TimeoutMs = 10000
+        Required = @(
+            @{ Pattern = '\[CaptureScheduler\] audio source set to microphone'; MinCount = 1; Label = "microphone selection accepted" }
+            @{ Pattern = '\[CaptureSession\] start.*audioSource= microphone'; MinCount = 1; Label = "microphone session config" }
             @{ Pattern = '\[AutoTest\] quit'; MinCount = 1; Label = "auto quit" }
         )
     }
@@ -99,6 +125,24 @@ foreach ($item in $scenarios) {
             ActualCount = $count
             Passed = ($count -ge $rule.MinCount)
         }
+    }
+
+    $encoderCheck = $null
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedEncoder) -and $item.Required.Pattern -contains '\[VEncSelection\] winner=') {
+        $encoderPattern = "\\[VEncSelection\\] winner=" + [regex]::Escape($ExpectedEncoder) + "\\b"
+        $encoderCount = if ($logLines.Count -gt 0) {
+            (@($logLines | Select-String -Pattern $encoderPattern)).Count
+        } else {
+            0
+        }
+        $encoderCheck = [pscustomobject]@{
+            Label = "expected encoder $ExpectedEncoder"
+            Pattern = $encoderPattern
+            MinCount = 1
+            ActualCount = $encoderCount
+            Passed = ($encoderCount -ge 1)
+        }
+        $checks += $encoderCheck
     }
 
     $passed = ($exited -and $process.ExitCode -eq 0 -and (@($checks | Where-Object { -not $_.Passed }).Count -eq 0))

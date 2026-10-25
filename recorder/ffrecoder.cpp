@@ -46,7 +46,7 @@ void FFRecorder::startRecord(const CaptureConfig &config) {
 
   // 根据当前源重新绑定 video filter node，decoder 输出边指向当前视频源，
   // filter 输出边固定指向统一的 encoder 输入队列。
-  const bool useScreen = config.useScreen;
+  const bool useScreen = config.video.kind == CaptureDeviceKind::Screen;
   demuxerType currentSource =
       useScreen ? demuxerType::SCREEN : demuxerType::CAMERA;
   d->vFilterThread->updateQueue(d->vDecoderFrmQueue[currentSource]);
@@ -56,7 +56,7 @@ void FFRecorder::startRecord(const CaptureConfig &config) {
                                                : demuxerType::SCREEN);
   qDebug() << "[FFRecorder] video filter rebound";
 
-  const bool useSystemAudio = config.useSystemAudio;
+  const bool useSystemAudio = config.audio.kind == CaptureDeviceKind::SystemAudio;
   if (useSystemAudio) {
     d->aFilterThread->openAudioSource(demuxerType::AUDIO);
     d->aFilterThread->closeAudioSource(demuxerType::MICROPHONE);
@@ -409,4 +409,87 @@ void FFRecorder::setVideoResolution(const QString &resolution) {
     m_videoResolution = resolution;
     emit videoResolutionChanged();
   }
+}
+
+bool FFRecorder::useSystemAudio() const {
+  return m_scheduler && m_scheduler->useSystemAudio();
+}
+
+void FFRecorder::notifyAudioSourceChanged() { emit useSystemAudioChanged(); }
+
+void FFRecorder::setSelectedVideoEncoder(const QString &name, bool isHardware,
+                                         const QString &detail) {
+  if (m_selectedVideoEncoder == name &&
+      m_selectedVideoEncoderIsHardware == isHardware &&
+      m_selectedVideoEncoderDetail == detail) {
+    return;
+  }
+
+  m_selectedVideoEncoder = name;
+  m_selectedVideoEncoderIsHardware = isHardware;
+  m_selectedVideoEncoderDetail = detail;
+  qInfo().noquote() << QStringLiteral("[Recorder] selectedVideoEncoder=%1 hardware=%2 detail=%3")
+                            .arg(name)
+                            .arg(isHardware ? QStringLiteral("true")
+                                            : QStringLiteral("false"))
+                            .arg(detail);
+  emit selectedVideoEncoderChanged();
+}
+
+QVariantList FFRecorder::captureDevices() const {
+  return m_scheduler ? m_scheduler->devices() : QVariantList{};
+}
+
+QString FFRecorder::selectedVideoDeviceId() const {
+  return m_scheduler ? m_scheduler->selectedVideoDeviceId() : QString{};
+}
+
+QString FFRecorder::selectedAudioDeviceId() const {
+  return m_scheduler ? m_scheduler->selectedAudioDeviceId() : QString{};
+}
+
+QString FFRecorder::captureState() const {
+  if (!m_scheduler) return QStringLiteral("Idle");
+  return captureSchedulerStateName(m_scheduler->state());
+}
+
+bool FFRecorder::canStartCapture() const {
+  if (!m_scheduler) return false;
+  const CaptureSchedulerState state = m_scheduler->state();
+  return state == CaptureSchedulerState::Idle || state == CaptureSchedulerState::Failed;
+}
+
+void FFRecorder::notifyDeviceConfigurationChanged() { emit captureDevicesChanged(); }
+void FFRecorder::notifyCaptureStateChanged() { emit captureStateChanged(); }
+
+void FFRecorder::setCaptureError(const QString &message, const QString &remediation) {
+  if (m_captureError == message && m_captureRemediation == remediation) return;
+  m_captureError = message;
+  m_captureRemediation = remediation;
+  qWarning().noquote() << QStringLiteral("[CaptureError] message=%1 remediation=%2")
+                                .arg(message, remediation);
+  emit captureErrorChanged();
+}
+
+void FFRecorder::clearCaptureError() {
+  if (m_captureError.isEmpty() && m_captureRemediation.isEmpty()) return;
+  m_captureError.clear();
+  m_captureRemediation.clear();
+  emit captureErrorChanged();
+}
+
+void FFRecorder::refreshCaptureDevices() {
+  if (m_scheduler) m_scheduler->refreshDevices();
+}
+
+bool FFRecorder::selectVideoCaptureDevice(const QString &deviceId) {
+  return m_scheduler && m_scheduler->selectVideoDevice(deviceId);
+}
+
+bool FFRecorder::selectAudioCaptureDevice(const QString &deviceId) {
+  return m_scheduler && m_scheduler->selectAudioDevice(deviceId);
+}
+
+void FFRecorder::retryCapture() {
+  if (m_scheduler) m_scheduler->start();
 }

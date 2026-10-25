@@ -1,9 +1,21 @@
 {
+  "cmake.useCMakePresets": "always",
+  "cmake.configurePreset": "windows-mingw-release",
+  "cmake.buildPreset": "windows-mingw-release",
+  "cmake.generator": "Ninja",
+  "cmake.cmakePath": "E:/Qt/.toolchain/Tools/CMake_64/bin/cmake.exe",
+  "cmake.configureEnvironment": {
+    "PATH": "E:/Qt/.toolchain/Tools/mingw1310_64/bin;E:/Qt/.toolchain/6.8.0/mingw_64/bin;${env:PATH}"
+  },
+  "cmake.buildEnvironment": {
+    "PATH": "E:/Qt/.toolchain/Tools/mingw1310_64/bin;E:/Qt/.toolchain/6.8.0/mingw_64/bin;${env:PATH}"
+  },
   "files.associations": {
     "qguiapplication": "cpp",
     "qqmlapplicationengine": "cpp",
     "qobject": "cpp",
     "qdebug": "cpp",
+    "qtimer": "cpp",
     "atomic": "cpp",
     "array": "cpp",
     "bit": "cpp",
@@ -62,6 +74,7 @@
     "new": "cpp",
     "numbers": "cpp",
     "ostream": "cpp",
+    "queue": "cpp",
     "semaphore": "cpp",
     "span": "cpp",
     "sstream": "cpp",
@@ -77,22 +90,8 @@
     "cerrno": "cpp",
     "cfloat": "cpp",
     "climits": "cpp",
-    "queue": "cpp",
     "version": "cpp",
     "shared_mutex": "cpp",
-    "qquickwindow": "cpp",
-<<<<<<< HEAD
-    "xhash": "cpp",
-    "xlocmon": "cpp",
-    "xlocnum": "cpp",
-    "ios": "cpp",
-    "xmemory": "cpp",
-    "xstddef": "cpp",
-    "xstring": "cpp",
-    "xtr1common": "cpp",
-    "xutility": "cpp"
-=======
-    "qtimer": "cpp"
->>>>>>> e81a36465c7ab47ae437ac1711c63d39f3188f37
+    "qquickwindow": "cpp"
   }
 }

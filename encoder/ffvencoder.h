@@ -1,8 +1,10 @@
 #ifndef FFVENCODER_H
 #define FFVENCODER_H
 
-#include <mutex>
 #include <chrono>
+#include <mutex>
+
+#include <QString>
 extern "C"
 {
 #include <libavcodec/avcodec.h>
@@ -21,6 +23,15 @@ struct FFVEncoderPars
     AVRational frameRate;
 };
 
+struct VideoEncoderSelection
+{
+    QString codecName;
+    QString displayName;
+    bool isHardware = false;
+    bool success = false;
+    QString detail;
+};
+
 class FFVEncoder
 {
 public:
@@ -37,7 +48,8 @@ public:
     void finish(int streamIndex);
     AVCodecContext *getCodecCtx();
     FFVEncoderPars *getEncoderPars();
-    void initVideo(AVFrame *frame, AVRational fps);
+    bool initVideo(AVFrame *frame, AVRational fps);
+    VideoEncoderSelection videoEncoderSelection() const;
     void resetPtsClock();
 
 private:
@@ -47,9 +59,10 @@ private:
     FFVPacketQueue *pktQueue = nullptr;
     AVCodecContext *codecCtx = nullptr;
     FFVEncoderPars *vPars = nullptr;
+    VideoEncoderSelection m_selection;
     int64_t lastPts = -1;
 
-    std::mutex mutex;
+    mutable std::mutex mutex;
 
     // 性能监控相关
     std::chrono::steady_clock::time_point lastEncodeTime;

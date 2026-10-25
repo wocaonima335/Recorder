@@ -18,9 +18,28 @@ FFOpenSourceEvent::FFOpenSourceEvent(FFRecorder *recorderCtx,
   audioSourceType = audioSourceType_;
   videoUrl = videoUrl_;
   audioUrl = audioUrl_;
-  format = format_;
+  videoFormat = audioFormat = format_;
+  videoInput.kind = videoSourceType == SCREEN ? CaptureDeviceKind::Screen : CaptureDeviceKind::Camera;
+  audioInput.kind = audioSourceType == AUDIO ? CaptureDeviceKind::SystemAudio : CaptureDeviceKind::Microphone;
+  videoInput.url = videoInput.deviceId = videoInput.displayName = QString::fromStdString(videoUrl);
+  audioInput.url = audioInput.deviceId = audioInput.displayName = QString::fromStdString(audioUrl);
+  videoInput.format = audioInput.format = QString::fromStdString(format_);
   videoIndex = demuxerIndex[videoSourceType];
   audioIndex = demuxerIndex[audioSourceType];
+}
+
+FFOpenSourceEvent::FFOpenSourceEvent(FFRecorder *recorderCtx,
+                                     const InputRequest &video,
+                                     const InputRequest &audio)
+    : FFOpenSourceEvent(recorderCtx,
+                        video.kind == CaptureDeviceKind::Screen ? SCREEN : CAMERA,
+                        video.url.toStdString(),
+                        audio.kind == CaptureDeviceKind::SystemAudio ? AUDIO : MICROPHONE,
+                        audio.url.toStdString(), video.format.toStdString())
+{
+  videoInput = video;
+  audioInput = audio;
+  audioFormat = audio.format.toStdString();
 }
 
 void FFOpenSourceEvent::work()
@@ -28,65 +47,71 @@ void FFOpenSourceEvent::work()
   openAndStart();
 }
 
-bool FFOpenSourceEvent::openAndStart(const std::function<bool()> &shouldStart)
+bool FFOpenSourceEvent::fail(const InputRequest &input, CaptureErrorStage stage,
+                             int code, const QString &message)
 {
-  bool audioOk = initAudio();
-
-  bool videoOk = initVideo();
-
-  auto unwindPreparedScreenOpen = [this, videoOk]() {
-    if (!videoOk || videoSourceType != demuxerType::SCREEN) {
-      return;
-    }
-    if (!vDemuxerThread[videoIndex]) {
-      return;
-    }
-
-    qDebug() << "[FFOpenSourceEvent] unwind prepared screen demuxer before start";
-    vDemuxerThread[videoIndex]->requestAbort();
-    vDemuxerThread[videoIndex]->wait();
-    vDemuxerThread[videoIndex]->close();
-  };
-
-  if (audioOk && videoOk)
-  {
-    if (shouldStart && !shouldStart())
-    {
-      qDebug() << "[FFOpenSourceEvent] stop requested before start, skip start";
-      unwindPreparedScreenOpen();
-      return false;
-    }
-
-    if (!recoderContext || !recoderContext->isRecording())
-    {
-      qDebug() << "[FFOpenSourceEvent] initialization finished after stop, skip start";
-      unwindPreparedScreenOpen();
-      return false;
-    }
-
-    qDebug()
-        << "[FFOpenSourceEvent] Both audio and video initialized, starting...";
-    const int64_t t0 = av_gettime_relative();
-    if (aEncoderThread) {
-      aEncoderThread->setStartTimeUs(t0);
-    }
-    if (vEncoderThread) {
-      vEncoderThread->setStartTimeUs(t0);
-    }
-    qDebug() << "[FFOpenSourceEvent] encoder start time armed at" << t0;
-    startAudio();
-    startVideo();
-  }
-  else
-  {
-    qDebug() << "[FFOpenSourceEvent] Initialization failed, audioOk:" << audioOk
-             << "videoOk:" << videoOk;
-  }
-
-  return audioOk && videoOk;
+  CaptureError error;
+  error.stage = stage;
+  error.role = input.kind;
+  error.backend = input.backend;
+  error.deviceId = input.deviceId;
+  error.deviceName = input.displayName;
+  error.ffmpegError = code;
+  char text[AV_ERROR_MAX_STRING_SIZE] = {};
+  av_strerror(code, text, sizeof(text));
+  error.ffmpegMessage = QString::fromUtf8(text);
+  error.userMessage = message;
+  error.remediation = QStringLiteral("Refresh devices and verify the selected input and format.");
+  startupResult = CaptureStartResult::failure(std::move(error));
+  return false;
 }
 
-bool FFOpenSourceEvent::initAudio()
+bool FFOpenSourceEvent::checkContinue(const InputRequest &input,
+                                      const std::function<bool()> &shouldStart)
+{
+  if ((shouldStart && !shouldStart()) || !recoderContext || !recoderContext->isRecording())
+    return fail(input, CaptureErrorStage::Configuration, AVERROR_EXIT,
+                QStringLiteral("Capture start was cancelled."));
+  return true;
+}
+
+bool FFOpenSourceEvent::openAndStart(const std::function<bool()> &shouldStart)
+{
+  return openAndStartResult(shouldStart).ok;
+}
+
+CaptureStartResult FFOpenSourceEvent::openAndStartResult(const std::function<bool()> &shouldStart)
+{
+  startupResult = CaptureStartResult::success();
+  preparedScreen = false;
+  const auto unwind = [this] {
+    if (preparedScreen) {
+      // Joining can wait for a non-interruptible third-party driver open.
+      vDemuxerThread[videoIndex]->requestAbort();
+      vDemuxerThread[videoIndex]->wait();
+      vDemuxerThread[videoIndex]->close();
+      preparedScreen = false;
+    }
+    // Session owns abort/join/close of all other pipeline resources.
+    return startupResult;
+  };
+  if (!checkContinue(audioInput, shouldStart)) return unwind();
+  if (!initAudio(shouldStart)) return unwind();
+  if (!checkContinue(videoInput, shouldStart)) return unwind();
+  if (!initVideo(shouldStart)) return unwind();
+  if (!checkContinue(videoInput, shouldStart)) return unwind();
+  const int64_t t0 = av_gettime_relative();
+  aEncoderThread->setStartTimeUs(t0);
+  vEncoderThread->setStartTimeUs(t0);
+  startAudio();
+  if (!checkContinue(videoInput, shouldStart)) return unwind();
+  startVideo();
+  preparedScreen = false;
+  if (!checkContinue(videoInput, shouldStart)) return startupResult;
+  return CaptureStartResult::success();
+}
+
+bool FFOpenSourceEvent::initAudio(const std::function<bool()> &shouldStart)
 {
 
   if (!aDemuxerThread[audioIndex] || !aDemuxer[audioIndex] ||
@@ -95,8 +120,8 @@ bool FFOpenSourceEvent::initAudio()
       !aPktQueue[audioIndex] || !aFrmQueue[audioIndex] ||
       !aFilterEncoderFrmQueue || !aEncoderPktQueue)
   {
-    qDebug() << "[FFOpenSourceEvent] Audio components not initialized";
-    return false;
+    return fail(audioInput, CaptureErrorStage::Configuration, AVERROR(EINVAL),
+                QStringLiteral("Audio components not initialized."));
   }
 
   aFilterThread->stopEncoder();
@@ -118,14 +143,22 @@ bool FFOpenSourceEvent::initAudio()
   aEncoderThread->wait();
   aEncoderThread->close();
 
-  aDemuxer[audioIndex]->init(audioUrl, format, aPktQueue[audioIndex], nullptr,
-                             audioSourceType);
+  if (!checkContinue(audioInput, shouldStart)) return false;
+  aDemuxer[audioIndex]->init(audioUrl, audioFormat, aPktQueue[audioIndex], nullptr,
+                             audioSourceType, true, shouldStart);
   aDemuxerThread[audioIndex]->init(aDemuxer[audioIndex]);
 
+  if (!checkContinue(audioInput, shouldStart)) return false;
+  startupResult = aDemuxer[audioIndex]->openResult(audioInput);
+  if (!startupResult.ok) return false;
+  if (!aDemuxer[audioIndex]->getAStream())
+    return fail(audioInput, CaptureErrorStage::StreamInfo, AVERROR_STREAM_NOT_FOUND,
+                QStringLiteral("The selected input has no audio stream."));
   aDecoder[audioIndex]->init(aDemuxer[audioIndex]->getAStream(),
                              aFrmQueue[audioIndex]);
   aDecoderThread[audioIndex]->init(aDecoder[audioIndex], aPktQueue[audioIndex]);
 
+  if (!checkContinue(audioInput, shouldStart)) return false;
   aEncoder->init(aEncoderPktQueue);
   aFilter->initalize(aFilterEncoderFrmQueue,
                      aDecoder[aDecoderType::A_AUDIO],
@@ -148,7 +181,7 @@ bool FFOpenSourceEvent::initAudio()
   return true;
 }
 
-bool FFOpenSourceEvent::initVideo()
+bool FFOpenSourceEvent::initVideo(const std::function<bool()> &shouldStart)
 {
 
   if (!vDemuxerThread[videoIndex] || !vDemuxer[videoIndex] ||
@@ -157,8 +190,8 @@ bool FFOpenSourceEvent::initVideo()
       !vPktQueue[videoIndex] || !vFrmQueue[videoIndex] ||
       !vFilterEncoderFrmQueue || !vEncoderPktQueue)
   {
-    qDebug() << "[FFOpenSourceEvent] Video components not initialized";
-    return false;
+    return fail(videoInput, CaptureErrorStage::Configuration, AVERROR(EINVAL),
+                QStringLiteral("Video components not initialized."));
   }
 
   vFilterThread->stopEncoder();
@@ -206,33 +239,47 @@ bool FFOpenSourceEvent::initVideo()
   qDebug() << "[initVideo] Step 18: Closing muxerThread...";
   muxerThread->close();
 
+  if (!checkContinue(videoInput, shouldStart)) return false;
   qDebug() << "[initVideo] Step 19: Initializing vDemuxer...";
   const bool threadOwnedScreenOpen = (videoSourceType == demuxerType::SCREEN);
   vDemuxer[videoIndex]->init(videoUrl,
-                             format,
+                             videoFormat,
                              nullptr,
                              vPktQueue[videoIndex],
                              videoSourceType,
-                             !threadOwnedScreenOpen);
+                             !threadOwnedScreenOpen, shouldStart);
   qDebug() << "[initVideo] Step 20: Initializing vDemuxerThread...";
   vDemuxerThread[videoIndex]->init(vDemuxer[videoIndex]);
 
   if (threadOwnedScreenOpen) {
     qDebug() << "[initVideo] Step 20.1: Preparing screen demuxer on demux thread...";
-    if (!vDemuxerThread[videoIndex]->prepareOpenAndWait()) {
+    preparedScreen = true;
+    if (!vDemuxerThread[videoIndex]->prepareOpenAndWait(5000, shouldStart)) {
       qDebug() << "[initVideo] Step 20.1 failed: screen demuxer prepare open failed";
       vDemuxerThread[videoIndex]->requestAbort();
       vDemuxerThread[videoIndex]->wait();
+      if (!checkContinue(videoInput, shouldStart)) return false;
+      startupResult = vDemuxer[videoIndex]->openResult(videoInput);
+      if (startupResult.ok)
+        return fail(videoInput, CaptureErrorStage::InputOpen, AVERROR(ETIMEDOUT),
+                    QStringLiteral("Timed out waiting for the screen input to prepare."));
       return false;
     }
   }
 
+  if (!checkContinue(videoInput, shouldStart)) return false;
+  startupResult = vDemuxer[videoIndex]->openResult(videoInput);
+  if (!startupResult.ok) return false;
+  if (!vDemuxer[videoIndex]->getVStream())
+    return fail(videoInput, CaptureErrorStage::StreamInfo, AVERROR_STREAM_NOT_FOUND,
+                QStringLiteral("The selected input has no video stream."));
   qDebug() << "[initVideo] Step 21: Initializing vDecoder...";
   vDecoder[videoIndex]->init(vDemuxer[videoIndex]->getVStream(),
                              vFrmQueue[videoIndex]);
   qDebug() << "[initVideo] Step 22: Initializing vDecoderThread...";
   vDecoderThread[videoIndex]->init(vDecoder[videoIndex], vPktQueue[videoIndex]);
 
+  if (!checkContinue(videoInput, shouldStart)) return false;
   qDebug() << "[initVideo] Step 23: Initializing vEncoder...";
   vEncoder->init(vEncoderPktQueue);
   vFilterThread->init(vFrmQueue[videoIndex], vFilter);
@@ -246,7 +293,8 @@ bool FFOpenSourceEvent::initVideo()
                        vEncoder,
                        muxer,
                        vFilterEncoderFrmQueue,
-                       recoderContext->getSyncQueue());
+                       recoderContext->getSyncQueue(),
+                       recoderContext);
 
   qDebug() << "[initVideo] Step 25: Getting video stream info...";
   AVStream *vStream = vDemuxer[videoIndex]->getVStream();
@@ -261,6 +309,7 @@ bool FFOpenSourceEvent::initVideo()
                               Q_ARG(QString, resolutionStr));
   }
 
+  if (!checkContinue(videoInput, shouldStart)) return false;
   qDebug() << "[initVideo] Step 26: Initializing muxer...";
   QString fullPath =
       recoderContext->outputPath() + "/" + recoderContext->outputFileName();

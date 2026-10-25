@@ -205,6 +205,62 @@ ApplicationWindow {
         z: 0
     }
 
+    Text {
+        id: encoderStatus
+        anchors.right: parent.right
+        anchors.rightMargin: 10
+        anchors.verticalCenter: screenTitle.verticalCenter
+        text: recorder.selectedVideoEncoder.length > 0
+              ? recorder.selectedVideoEncoder + (recorder.selectedVideoEncoderIsHardware ? " (hardware)" : " (software)")
+              : "Encoder: pending"
+        color: recorder.selectedVideoEncoderIsHardware ? "#74D99F" : "#C8CDD8"
+        font.pixelSize: 11
+        z: 1
+
+        ToolTip.visible: encoderStatusMouse.containsMouse && recorder.selectedVideoEncoderDetail.length > 0
+        ToolTip.text: recorder.selectedVideoEncoderDetail
+
+        MouseArea {
+            id: encoderStatusMouse
+            anchors.fill: parent
+            hoverEnabled: true
+        }
+    }
+
+    Rectangle {
+        id: captureErrorBanner
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: screenTitle.bottom
+        anchors.margins: 10
+        visible: recorder.captureError.length > 0
+        color: "#5A252A"
+        border.color: "#D95C66"
+        radius: 5
+        height: visible ? errorContent.implicitHeight + 16 : 0
+        z: 10
+
+        Column {
+            id: errorContent
+            anchors.left: parent.left
+            anchors.right: retryButton.left
+            anchors.margins: 8
+            spacing: 3
+            Text { text: recorder.captureError; color: "#FFE2E4"; wrapMode: Text.Wrap; font.pixelSize: 12 }
+            Text { text: recorder.captureRemediation; color: "#F4B7BC"; visible: text.length > 0; wrapMode: Text.Wrap; font.pixelSize: 11 }
+        }
+
+        Button {
+            id: retryButton
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Retry"
+            enabled: recorder.canStartCapture
+            onClicked: recorder.retryCapture()
+        }
+    }
+
     // 主内容区
     RowLayout {
         id: contentArea

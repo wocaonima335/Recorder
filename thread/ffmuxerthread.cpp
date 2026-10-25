@@ -1,7 +1,6 @@
-﻿#include "ffmuxerthread.h"
+#include "ffmuxerthread.h"
 
-#include "encoder/ffaencoder.h"
-#include "encoder/ffvencoder.h"
+#include "recorder/ffrecorder.h"
 
 #include "event/ffprocessevent.h"
 #include "muxer/ffmuxer.h"
@@ -12,6 +11,9 @@
 #include <QtCore/QtGlobal>
 #include <QDebug>
 
+#include <algorithm>
+#include <cerrno>
+#include <cmath>
 #include <chrono>
 #include <deque>
 #include <thread>
@@ -95,8 +97,10 @@ void FFMuxerThread::init(FFAPacketQueue *aPktQueue_,
     aPktQueue = aPktQueue_;
     vPktQueue = vPktQueue_;
 
-    aEncoder = aEncoder_;
-    vEncoder = vEncoder_;
+    // Signature retained for existing callers; no borrowed encoder state.
+    (void)aEncoder_;
+    (void)vEncoder_;
+    errorCode.store(0);
 
     muxer = muxer_;
 
@@ -107,17 +111,25 @@ void FFMuxerThread::close()
 {
     if (muxer)
     {
-        muxer->close();
+        const int ret = muxer->close();
+        if (ret < 0) {
+            int expected = 0;
+            errorCode.compare_exchange_strong(expected, ret);
+        }
     }
-
-    aEncoder = nullptr;
-    vEncoder = nullptr;
 
     lastProcessTime = 0;
 }
 
 void FFMuxerThread::wakeAllThread()
 {
+    requestAbort();
+}
+
+void FFMuxerThread::requestAbort()
+{
+    m_stop.store(true);
+    if (muxer) muxer->requestAbort();
     if (vPktQueue)
     {
         vPktQueue->close(MediaQueueCloseReason::RequestedStop);
@@ -128,10 +140,58 @@ void FFMuxerThread::wakeAllThread()
     }
 }
 
+void FFMuxerThread::fail(int error)
+{
+    if (error == AVERROR_EXIT && m_stop.load()) {
+        requestAbort();
+        return;
+    }
+    int expected = 0;
+    errorCode.compare_exchange_strong(expected, error);
+    m_stop.store(true);
+    if (muxer) muxer->requestAbort();
+    // close() wakes both blocked producers and consumers, unlike a plain notify.
+    auto closeQueue = [error](auto *queue) {
+        if (queue) queue->close(MediaQueueCloseReason::Error, error);
+    };
+    closeQueue(aPktQueue);
+    closeQueue(vPktQueue);
+    if (recorderCtx) {
+        closeQueue(recorderCtx->getAFilterEncoderFrmQueue());
+        closeQueue(recorderCtx->getVFilterEncoderFrmQueue());
+        for (int i = 0; i < 2; ++i) {
+            closeQueue(recorderCtx->getADecoderFrmQueue(i));
+            closeQueue(recorderCtx->getADecoderPktQueue(i));
+        }
+        for (int i = 0; i < 3; ++i) {
+            closeQueue(recorderCtx->getVDecoderFrmQueue(i));
+            closeQueue(recorderCtx->getVDecoderPktQueue(i));
+        }
+    }
+}
+
 void FFMuxerThread::run()
 {
     qDebug() << "[MuxThread] run() start. Waiting header write...";
-    muxer->writeHeader();
+    if (!muxer || !aPktQueue || !vPktQueue) { fail(AVERROR(EINVAL)); return; }
+    if (m_stop.load()) { requestAbort(); return; }
+    const int headerResult = muxer->writeHeader();
+    if (headerResult < 0) { fail(headerResult); return; }
+    AVRational aTB{}, vTB{}, vFPS{};
+    int timingResult = muxer->getStreamTiming(AVMEDIA_TYPE_AUDIO, &aTB);
+    if (timingResult >= 0)
+        timingResult = muxer->getStreamTiming(AVMEDIA_TYPE_VIDEO, &vTB, &vFPS);
+    if (timingResult < 0) { fail(timingResult); return; }
+    if (vFPS.num <= 0 || vFPS.den <= 0) vFPS = AVRational{30, 1};
+    auto queueFailure = [this](const MediaQueueReadResult<FFPacket> &result) {
+        if (result.result == MediaQueueResult::Error)
+            fail(result.errorCode < 0 ? result.errorCode : AVERROR(EIO));
+        else requestAbort();
+    };
+    auto finish = [this]() {
+        const int ret = muxer->writeTrailer();
+        if (ret < 0) fail(ret);
+    };
 
     std::deque<FFPacket *> bootstrapAudioPackets;
     auto clearBootstrapAudio = [&bootstrapAudioPackets]() {
@@ -178,6 +238,7 @@ void FFMuxerThread::run()
                 audioFinished = true;
             } else if (audioBootstrap.result != MediaQueueResult::Again) {
                 audioBootstrapFailed = true;
+                queueFailure(audioBootstrap);
                 break;
             }
         }
@@ -193,12 +254,18 @@ void FFMuxerThread::run()
         }
         if (videoBootstrap.result != MediaQueueResult::Again) {
             videoBootstrapFailed = true;
+            queueFailure(videoBootstrap);
             break;
         }
 
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 
+    if (m_stop.load() || audioBootstrapFailed || videoBootstrapFailed) {
+        FFPacketTraits::release(videoPkt);
+        clearBootstrapAudio();
+        return;
+    }
     if (!bootstrapAudioPackets.empty()) {
         audioPkt = bootstrapAudioPackets.front();
         bootstrapAudioPackets.pop_front();
@@ -208,37 +275,36 @@ void FFMuxerThread::run()
         audioPkt = audioFirst.ok() ? audioFirst.item : nullptr;
         if (!audioPkt && !audioFinished && audioFirst.result != MediaQueueResult::Again) {
             audioBootstrapFailed = true;
+            queueFailure(audioFirst);
         }
     }
 
-    if (!videoPkt && !videoFinished && !videoBootstrapFailed) {
+    if (!m_stop.load() && !videoPkt && !videoFinished && !videoBootstrapFailed) {
         const auto videoFirst = vPktQueue->receive();
         videoFinished = videoFirst.result == MediaQueueResult::Eof;
         videoPkt = videoFirst.ok() ? videoFirst.item : nullptr;
         if (!videoPkt && !videoFinished && videoFirst.result != MediaQueueResult::Again) {
             videoBootstrapFailed = true;
+            queueFailure(videoFirst);
         }
     }
 
     if (audioBootstrapFailed || videoBootstrapFailed
         || ((!audioPkt && !audioFinished) || (!videoPkt && !videoFinished))) {
+        FFPacketTraits::release(audioPkt);
+        FFPacketTraits::release(videoPkt);
         clearBootstrapAudio();
         return;
     }
     if (!audioPkt && !videoPkt) {
         clearBootstrapAudio();
-        muxer->writeTrailer();
+        finish();
         return;
     }
 
     bool audioNormalized = false;
     bool videoNormalized = false;
 
-    const AVRational aTB = aEncoder->getCodecCtx()->time_base;
-    const AVRational vTB = vEncoder->getCodecCtx()->time_base;
-    const AVRational vFPS = vEncoder->getCodecCtx()->framerate.num > 0
-                                ? vEncoder->getCodecCtx()->framerate
-                                : AVRational{30, 1};
     int64_t vFrameDur = av_rescale_q(1, av_inv_q(vFPS), vTB);
 
     if (audioPkt && videoPkt) {
@@ -256,6 +322,7 @@ void FFMuxerThread::run()
                 break;
             }
             if (!nextAudio.ok()) {
+                queueFailure(nextAudio);
                 audioPkt = nullptr;
                 break;
             }
@@ -267,7 +334,7 @@ void FFMuxerThread::run()
     if (!audioPkt && !videoPkt)
     {
         clearBootstrapAudio();
-        muxer->writeTrailer();
+        finish();
         return;
     }
 
@@ -350,16 +417,15 @@ void FFMuxerThread::run()
             ret = muxer->mux(aPacket);
             processedSec = aSec;
             FFPacketTraits::release(audioPkt);
+            if (ret < 0) { fail(ret); break; }
             auto nextAudio = nextAudioPacket();
             if (nextAudio.result == MediaQueueResult::Eof) {
                 audioFinished = true;
                 audioPkt = nullptr;
             } else if (!nextAudio.ok()) {
                 audioPkt = nullptr;
-                if (nextAudio.result != MediaQueueResult::Closed
-                    && nextAudio.result != MediaQueueResult::DownstreamFinished) {
-                    break;
-                }
+                queueFailure(nextAudio);
+                break;
             } else {
                 audioPkt = nextAudio.item;
             }
@@ -370,16 +436,15 @@ void FFMuxerThread::run()
             ret = muxer->mux(vPacket);
             processedSec = vSec;
             FFPacketTraits::release(videoPkt);
+            if (ret < 0) { fail(ret); break; }
             auto nextVideo = vPktQueue->receive();
             if (nextVideo.result == MediaQueueResult::Eof) {
                 videoFinished = true;
                 videoPkt = nullptr;
             } else if (!nextVideo.ok()) {
                 videoPkt = nullptr;
-                if (nextVideo.result != MediaQueueResult::Closed
-                    && nextVideo.result != MediaQueueResult::DownstreamFinished) {
-                    break;
-                }
+                queueFailure(nextVideo);
+                break;
             } else {
                 videoPkt = nextVideo.item;
             }
@@ -391,11 +456,6 @@ void FFMuxerThread::run()
             sendCaptureProcessEvent(processedSec);
             lastProcessTime = processedSec;
         }
-        if (ret < 0)
-        {
-            qDebug() << "[MuxThread] muxer->mux() returned error=" << ret << ", breaking.";
-            break;
-        }
     }
 
     if (audioPkt)
@@ -403,8 +463,8 @@ void FFMuxerThread::run()
     if (videoPkt)
         FFPacketTraits::release(videoPkt);
     clearBootstrapAudio();
-    qDebug() << "[MuxThread] loop end, writing trailer.";
-    muxer->writeTrailer();
+    qDebug() << "[MuxThread] loop end; trailer only on normal drain.";
+    if (!m_stop.load()) finish();
 }
 
 void FFMuxerThread::sendCaptureProcessEvent(double seconds)

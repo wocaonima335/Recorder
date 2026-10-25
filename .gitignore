@@ -17,3 +17,12 @@ CMakeFiles/
 *.ilk
 *.log
 
+# 本机构建与部署目录
+build/windows-mingw-release/
+build/native-capture-probe/
+build/media-conversion-tests/
+build/integration-*/
+tests/input_startup/build*/
+tests/muxer_lifecycle/build*/
+stage/
+

@@ -1,0 +1,37 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 16,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "windows-mingw-release",
+      "displayName": "Windows MinGW Release",
+      "description": "Qt 6.8.0 MinGW x64 Release build",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/windows-mingw-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_COMPILER": "E:/Qt/.toolchain/Tools/mingw1310_64/bin/g++.exe",
+        "CMAKE_MAKE_PROGRAM": "E:/Qt/.toolchain/Tools/Ninja/ninja.exe",
+        "CMAKE_PREFIX_PATH": "E:/Qt/.toolchain/6.8.0/mingw_64",
+        "FFMPEG_ROOT": "${sourceDir}/3rdparty/ffmpeg-amf"
+      },
+      "environment": {
+        "PATH": "E:/Qt/.toolchain/Tools/mingw1310_64/bin;E:/Qt/.toolchain/6.8.0/mingw_64/bin;$penv{PATH}"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "windows-mingw-release",
+      "configurePreset": "windows-mingw-release",
+      "configuration": "Release",
+      "targets": [
+        "appbandicam"
+      ]
+    }
+  ]
+}
